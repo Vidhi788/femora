@@ -1,12 +1,14 @@
+
 package com.femora.backend.symptom;
 
+import com.femora.backend.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
 
 /**
- * One finished symptom check. Kept small on purpose: we store the outcome and
- * which answers were "yes", not the user's full health details.
+ * Stores the outcome of a completed symptom check.
  */
 @Entity
 @Table(name = "symptom_check_history")
@@ -16,21 +18,29 @@ public class SymptomCheckHistory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    /** "pcos" now; "general", "backpain", ... later. */
+    // Many symptom checks belong to one user
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "user_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_symptom_history_user")
+    )
+    private User user;
+
     @Column(nullable = false)
     private String category;
 
-    /** URGENT, OUT_OF_RANGE, LOWER, POSSIBLE or HIGHER. */
     @Column(nullable = false)
     private String resultLevel;
 
-    /** Raw model score. Null when the model was not used (urgent / age out of range). */
     private Double score;
 
-    /** Comma-separated "yes" answers, e.g. "irregular_cycle,hair_growth". */
     @Column(length = 500)
     private String answers;
 
@@ -40,8 +50,13 @@ public class SymptomCheckHistory {
     public SymptomCheckHistory() {
     }
 
-    public SymptomCheckHistory(Long userId, String category, String resultLevel,
-                               Double score, String answers) {
+    public SymptomCheckHistory(
+            Long userId,
+            String category,
+            String resultLevel,
+            Double score,
+            String answers
+    ) {
         this.userId = userId;
         this.category = category;
         this.resultLevel = resultLevel;
@@ -55,6 +70,11 @@ public class SymptomCheckHistory {
 
     public Long getUserId() {
         return userId;
+    }
+
+    @JsonIgnore
+    public User getUser() {
+        return user;
     }
 
     public String getCategory() {

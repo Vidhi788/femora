@@ -1,24 +1,25 @@
+
 package com.femora.backend.journal;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import com.femora.backend.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * One private journal note: a mood, some symptoms and a short note for a given day.
- * The cycle day and phase are saved with it so the journal stays meaningful later.
- * The table is created automatically by spring.jpa.hibernate.ddl-auto=update.
+ * One private journal note containing mood, symptoms,
+ * cycle information and a short note for a given day.
  */
 @Entity
-@Table(name = "journal_entries",
-        indexes = @Index(name = "idx_journal_user_date", columnList = "user_id, entry_date"))
+@Table(
+        name = "journal_entries",
+        indexes = @Index(
+                name = "idx_journal_user_date",
+                columnList = "user_id, entry_date"
+        )
+)
 public class JournalEntry {
 
     @Id
@@ -28,13 +29,24 @@ public class JournalEntry {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    // Many journal entries belong to one user
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "user_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_journal_user")
+    )
+    private User user;
+
     @Column(name = "entry_date", nullable = false)
     private LocalDate entryDate;
 
     @Column(length = 20)
     private String mood;
 
-    /** Symptom names separated by commas, for example "Cramps,Headache". */
     @Column(length = 255)
     private String symptoms;
 
@@ -53,32 +65,84 @@ public class JournalEntry {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 
-    public Long getId() { return id; }
+    public Long getId() {
+        return id;
+    }
 
-    public Long getUserId() { return userId; }
-    public void setUserId(Long userId) { this.userId = userId; }
+    public Long getUserId() {
+        return userId;
+    }
 
-    public LocalDate getEntryDate() { return entryDate; }
-    public void setEntryDate(LocalDate entryDate) { this.entryDate = entryDate; }
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
 
-    public String getMood() { return mood; }
-    public void setMood(String mood) { this.mood = mood; }
+    @JsonIgnore
+    public User getUser() {
+        return user;
+    }
 
-    public String getSymptoms() { return symptoms; }
-    public void setSymptoms(String symptoms) { this.symptoms = symptoms; }
+    public LocalDate getEntryDate() {
+        return entryDate;
+    }
 
-    public String getNote() { return note; }
-    public void setNote(String note) { this.note = note; }
+    public void setEntryDate(LocalDate entryDate) {
+        this.entryDate = entryDate;
+    }
 
-    public Integer getCycleDay() { return cycleDay; }
-    public void setCycleDay(Integer cycleDay) { this.cycleDay = cycleDay; }
+    public String getMood() {
+        return mood;
+    }
 
-    public String getPhase() { return phase; }
-    public void setPhase(String phase) { this.phase = phase; }
+    public void setMood(String mood) {
+        this.mood = mood;
+    }
 
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public String getSymptoms() {
+        return symptoms;
+    }
 
-    public LocalDateTime getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public void setSymptoms(String symptoms) {
+        this.symptoms = symptoms;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+
+    public Integer getCycleDay() {
+        return cycleDay;
+    }
+
+    public void setCycleDay(Integer cycleDay) {
+        this.cycleDay = cycleDay;
+    }
+
+    public String getPhase() {
+        return phase;
+    }
+
+    public void setPhase(String phase) {
+        this.phase = phase;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
 }

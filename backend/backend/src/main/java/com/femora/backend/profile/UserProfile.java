@@ -1,5 +1,8 @@
+
 package com.femora.backend.profile;
 
+import com.femora.backend.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -8,7 +11,7 @@ import java.time.LocalDate;
 @Table(
         name = "user_profiles",
         uniqueConstraints = {
-                @UniqueConstraint(columnNames = "userId")
+                @UniqueConstraint(columnNames = "user_id")
         }
 )
 public class UserProfile {
@@ -17,8 +20,21 @@ public class UserProfile {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(name = "user_id", nullable = false, unique = true)
     private Long userId;
+
+    // One profile belongs to one user
+    @JsonIgnore
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "user_id",
+            nullable = false,
+            unique = true,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_profile_user")
+    )
+    private User user;
 
     @Column(nullable = false)
     private Integer age;
@@ -48,6 +64,11 @@ public class UserProfile {
 
     public Long getUserId() {
         return userId;
+    }
+
+    @JsonIgnore
+    public User getUser() {
+        return user;
     }
 
     public Integer getAge() {

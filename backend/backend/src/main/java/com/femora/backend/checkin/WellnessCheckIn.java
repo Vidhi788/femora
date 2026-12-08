@@ -1,5 +1,8 @@
+
 package com.femora.backend.checkin;
 
+import com.femora.backend.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -9,7 +12,7 @@ import java.time.LocalDate;
         name = "wellness_checkins",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        columnNames = {"userId", "date"}
+                        columnNames = {"user_id", "date"}
                 )
         }
 )
@@ -19,8 +22,20 @@ public class WellnessCheckIn {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
+
+    // Many wellness check-ins belong to one user
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "user_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_wellness_user")
+    )
+    private User user;
 
     @Column(nullable = false)
     private LocalDate date;
@@ -41,6 +56,11 @@ public class WellnessCheckIn {
 
     public Long getUserId() {
         return userId;
+    }
+
+    @JsonIgnore
+    public User getUser() {
+        return user;
     }
 
     public LocalDate getDate() {

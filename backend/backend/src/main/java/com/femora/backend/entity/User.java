@@ -1,6 +1,12 @@
+
 package com.femora.backend.entity;
 
+import com.femora.backend.cycle.PeriodLog;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "users")
@@ -17,6 +23,11 @@ public class User {
     private String password;
 
     private String name;
+
+    // One user can have many period logs
+    @JsonIgnore
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    private List<PeriodLog> periodLogs = new ArrayList<>();
 
     public User() {
     }
@@ -53,5 +64,10 @@ public class User {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    @JsonIgnore
+    public List<PeriodLog> getPeriodLogs() {
+        return periodLogs;
     }
 }

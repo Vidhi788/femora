@@ -1,5 +1,8 @@
+
 package com.femora.backend.cycle;
 
+import com.femora.backend.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -12,8 +15,20 @@ public class CycleRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
+
+    // Many cycle records belong to one user
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "user_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_cycle_record_user")
+    )
+    private User user;
 
     @Column(nullable = false)
     private LocalDate startDate;
@@ -40,6 +55,11 @@ public class CycleRecord {
 
     public Long getUserId() {
         return userId;
+    }
+
+    @JsonIgnore
+    public User getUser() {
+        return user;
     }
 
     public LocalDate getStartDate() {
