@@ -1915,3 +1915,516 @@
     transition: none;
   }
 }
+/* ==========================================
+   FEMORA - DYNAMIC CYCLE TRACKER
+   ========================================== */
+
+.dash-dial-wrap {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.femora-cycle-tracker {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Circular cycle ring */
+
+.femora-cycle-ring {
+  position: relative;
+  aspect-ratio: 1;
+  margin: 8px auto 0;
+}
+
+.femora-cycle-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Center countdown */
+
+.femora-cycle-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+}
+
+.femora-cycle-current-phase {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+.femora-cycle-countdown {
+  font-family: Georgia, serif;
+  font-size: 62px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.femora-cycle-countdown-label {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 160px;
+}
+
+.femora-cycle-estimate {
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+/* Current cycle day */
+
+.femora-cycle-day {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 30px;
+  background: rgba(178, 138, 168, 0.12);
+}
+
+/* Four cycle phase cards */
+
+.femora-phase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.femora-phase-card {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgba(124, 95, 114, 0.15);
+  border-radius: 15px;
+  background: rgba(178, 138, 168, 0.04);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.femora-phase-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--phase-color);
+}
+
+/* Highlight current phase */
+
+.femora-phase-card.is-current {
+  border-color: var(--phase-color);
+  background: rgba(178, 138, 168, 0.12);
+}
+
+.femora-phase-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.femora-phase-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--phase-color);
+}
+
+.femora-phase-range {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.femora-phase-card h4 {
+  margin: 9px 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.femora-phase-card p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  opacity: 0.8;
+}
+
+.femora-phase-active {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 8px;
+  border-radius: 20px;
+  background: rgba(178, 138, 168, 0.15);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+/* Prediction disclaimer */
+
+.femora-cycle-disclaimer {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+  opacity: 0.7;
+}
+
+/* Responsive mobile design */
+
+@media (max-width: 480px) {
+  .femora-cycle-tracker {
+    gap: 12px;
+  }
+
+  .femora-cycle-countdown {
+    font-size: 52px;
+  }
+
+  .femora-cycle-current-phase {
+    font-size: 10px;
+    letter-spacing: 0.8px;
+  }
+
+  .femora-cycle-countdown-label {
+    font-size: 12px;
+  }
+
+  .femora-phase-grid {
+    gap: 8px;
+  }
+
+  .femora-phase-card {
+    padding: 10px;
+  }
+
+  .femora-phase-heading {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 340px) {
+  .femora-phase-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .femora-cycle-countdown {
+    font-size: 44px;
+  }
+}
+
+/* Reduced motion accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .femora-phase-card {
+    transition: none;
+  }
+
+  .femora-phase-card:hover {
+    transform: none;
+  }
+}
+
+/* ==========================================
+   FEMORA COMPACT DYNAMIC CYCLE TRACKER
+   ========================================== */
+
+.dash-dial-wrap {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.femora-cycle-tracker {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Circular tracker */
+
+.femora-cycle-ring {
+  position: relative;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  margin: 0 auto;
+}
+
+.femora-cycle-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Center countdown */
+
+.femora-cycle-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.femora-cycle-current-phase {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.femora-cycle-countdown {
+  font-family: Georgia, serif;
+  font-size: 56px;
+  font-weight: 500;
+  line-height: 1;
+  margin: 3px 0;
+}
+
+.femora-cycle-countdown-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.femora-cycle-estimate {
+  font-size: 9px;
+  opacity: 0.65;
+}
+
+/* Compact phase buttons */
+
+.femora-phase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.femora-phase-button {
+  appearance: none;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 9px;
+  border: 1px solid rgba(124, 95, 114, 0.16);
+  border-radius: 10px;
+  background: rgba(178, 138, 168, 0.05);
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.femora-phase-button:hover {
+  border-color: var(--phase-color);
+  transform: translateY(-1px);
+}
+
+.femora-phase-button.is-current {
+  border-color: var(--phase-color);
+  background: color-mix(
+    in srgb,
+    var(--phase-color) 12%,
+    transparent
+  );
+}
+
+.femora-phase-button.is-selected {
+  border-color: var(--phase-color);
+  background: color-mix(
+    in srgb,
+    var(--phase-color) 20%,
+    transparent
+  );
+}
+
+.femora-phase-button:focus-visible {
+  outline: 2px solid var(--phase-color);
+  outline-offset: 3px;
+}
+
+.femora-phase-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--phase-color);
+}
+
+.femora-phase-name {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.femora-phase-arrow {
+  margin-left: auto;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+/* Selected phase information */
+
+.femora-phase-details {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid var(--phase-color);
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    var(--phase-color) 8%,
+    transparent
+  );
+  animation: femoraPhaseOpen 0.2s ease;
+}
+
+.femora-phase-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.femora-phase-details-header strong {
+  font-size: 13px;
+}
+
+.femora-phase-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 1;
+  padding: 2px 5px;
+  opacity: 0.7;
+}
+
+.femora-phase-range {
+  display: block;
+  font-size: 10px;
+  margin-top: 4px;
+  opacity: 0.7;
+}
+
+.femora-phase-details h4 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 10px 0 5px;
+}
+
+.femora-phase-details p {
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.femora-phase-active {
+  display: inline-block;
+  padding: 5px 9px;
+  margin-top: 10px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 600;
+  background: color-mix(
+    in srgb,
+    var(--phase-color) 20%,
+    transparent
+  );
+}
+
+.femora-phase-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+.femora-cycle-disclaimer {
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0.65;
+  margin: 0;
+}
+
+.femora-phase-details .femora-cycle-disclaimer {
+  font-size: 9px;
+  margin-top: 10px;
+  text-align: left;
+}
+
+@keyframes femoraPhaseOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Mobile responsiveness */
+
+@media (max-width: 480px) {
+  .femora-cycle-ring {
+    max-width: 220px !important;
+  }
+
+  .femora-cycle-countdown {
+    font-size: 48px;
+  }
+
+  .femora-phase-button {
+    padding: 9px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .femora-phase-details {
+    animation: none;
+  }
+
+  .femora-phase-button {
+    transition: none;
+  }
+
+  .femora-phase-button:hover {
+    transform: none;
+  }
+}

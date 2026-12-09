@@ -1,20 +1,16 @@
-const CYCLE_LENGTH = 28;
+import { useState } from "react";
 
-const PHASES = [
-  { name: "Menstrual", range: "Day 1-5", from: 1, to: 5, color: "#cf6f58" },
-  { name: "Follicular", range: "Day 6-13", from: 6, to: 13, color: "#8fae86" },
-  { name: "Ovulation", range: "Day 14-16", from: 14, to: 16, color: "#d99a56" },
-  { name: "Luteal", range: "Day 17-28", from: 17, to: 28, color: "#8a5b7c" },
-];
+import {
+  CYCLE_LENGTH,
+  DEFAULT_PERIOD_DURATION,
+  buildPhases,
+  phaseForDay,
+} from "../utils/cycleUtils.js";
 
-export const PHASE_LEGEND = PHASES;
+function polar(center, radius, day, cycleLength) {
+  const angle =
+    ((day - 1) / cycleLength) * 360 - 90;
 
-export function phaseForDay(day) {
-  return PHASES.find((phase) => day >= phase.from && day <= phase.to) || PHASES[PHASES.length - 1];
-}
-
-function polar(center, radius, day) {
-  const angle = ((day - 1) / CYCLE_LENGTH) * 360 - 90;
   const radians = (angle * Math.PI) / 180;
 
   return {
@@ -23,10 +19,24 @@ function polar(center, radius, day) {
   };
 }
 
-function arcPath(center, radius, fromDay, toDay) {
-  const start = polar(center, radius, fromDay);
-  const end = polar(center, radius, toDay + 1);
-  const sweep = ((toDay + 1 - fromDay) / CYCLE_LENGTH) * 360;
+function arcPath(
+  center,
+  radius,
+  fromDay,
+  toDay,
+  cycleLength
+) {
+  const start = polar(
+    center, radius, fromDay, cycleLength
+  );
+
+  const end = polar(
+    center, radius, toDay, cycleLength
+  );
+
+  const sweep =
+    ((toDay - fromDay) / cycleLength) * 360;
+
   const largeArc = sweep > 180 ? 1 : 0;
 
   return [
@@ -35,85 +45,263 @@ function arcPath(center, radius, fromDay, toDay) {
   ].join(" ");
 }
 
-function CycleDial({ day = 1, size = 196 }) {
-  const view = 200;
+function CycleDial({
+  day = 1,
+  cycleLength = CYCLE_LENGTH,
+  periodDuration = DEFAULT_PERIOD_DURATION,
+  daysToNextPeriod = null,
+  phase = null,
+  stale = false,
+  size = 270,
+}) {
+  const [selectedPhase, setSelectedPhase] =
+    useState(null);
+
+  const view = 280;
   const center = view / 2;
-  const ringRadius = 82;
-  const today = phaseForDay(day);
-  const marker = polar(center, ringRadius, day);
+  const ringRadius = 113;
+
+  const phases = buildPhases(
+    cycleLength,
+    periodDuration
+  );
+
+  const today =
+    phases.find((item) => item.name === phase) ||
+    phaseForDay(day, cycleLength, periodDuration);
+
+  const selected = phases.find(
+    (item) => item.name === selectedPhase
+  );
+
+  const marker = polar(
+    center,
+    ringRadius,
+    day + 0.5,
+    cycleLength
+  );
+
+  function togglePhase(name) {
+    setSelectedPhase((previous) =>
+      previous === name ? null : name
+    );
+  }
 
   return (
-    <div
-      className="dial"
-      style={{ width: size, height: size }}
-      role="img"
-      aria-label={`Cycle day ${day} of ${CYCLE_LENGTH}, ${today.name} phase`}
-    >
-      <svg viewBox={`0 0 ${view} ${view}`} aria-hidden="true">
-        <circle
-          cx={center}
-          cy={center}
-          r={ringRadius}
-          fill="none"
-          stroke="rgba(124, 95, 114, 0.12)"
-          strokeWidth="5"
-        />
+    <div className="femora-cycle-tracker">
 
-        {PHASES.map((phase) => (
-          <path
-            key={phase.name}
-            d={arcPath(center, ringRadius, phase.from, phase.to)}
+      {/* CIRCULAR TRACKER */}
+
+      <div
+        className="femora-cycle-ring"
+        style={{
+          width: Math.min(size, 240),
+          maxWidth: "100%",
+        }}
+        role="img"
+        aria-label={`Estimated cycle day ${day} of ${cycleLength}, ${today.name} phase`}
+      >
+        <svg
+          viewBox={`0 0 ${view} ${view}`}
+          aria-hidden="true"
+        >
+          <circle
+            cx={center}
+            cy={center}
+            r={ringRadius}
             fill="none"
-            stroke={phase.color}
-            strokeWidth="5"
-            strokeLinecap="round"
-            opacity="0.24"
+            stroke="rgba(124, 95, 114, 0.10)"
+            strokeWidth="23"
           />
-        ))}
 
-        {Array.from({ length: CYCLE_LENGTH }, (_, index) => {
-          const dayNumber = index + 1;
-          const phase = phaseForDay(dayNumber);
-          const inner = polar(center, 67, dayNumber);
-          const outer = polar(center, 75, dayNumber);
-          const elapsed = dayNumber <= day;
+          {/* Colored cycle segments */}
 
-          return (
-            <line
-              key={dayNumber}
-              className="dial-tick"
-              style={{ "--i": index }}
-              x1={inner.x.toFixed(2)}
-              y1={inner.y.toFixed(2)}
-              x2={outer.x.toFixed(2)}
-              y2={outer.y.toFixed(2)}
-              stroke={elapsed ? phase.color : "rgba(124, 95, 114, 0.22)"}
-              strokeWidth={elapsed ? 4.4 : 3.2}
-              strokeLinecap="round"
+          {phases.map((item) => (
+            <path
+              key={item.name}
+              d={arcPath(
+                center,
+                ringRadius,
+                item.from + 0.08,
+                item.to + 0.92,
+                cycleLength
+              )}
+              fill="none"
+              stroke={item.color}
+              strokeWidth="23"
+              strokeLinecap="butt"
             />
-          );
-        })}
+          ))}
 
-        <circle className="dial-halo" cx={marker.x} cy={marker.y} r="12" fill={today.color} />
-        <circle
-          className="dial-marker"
-          cx={marker.x}
-          cy={marker.y}
-          r="5.6"
-          fill="#fff"
-          stroke={today.color}
-          strokeWidth="3.4"
-        />
-      </svg>
+          {/* Dynamic daily dots */}
 
-      <div className="dial-center">
-        <span className="dial-day">{day}</span>
-        <span className="dial-label">day of {CYCLE_LENGTH}</span>
-        <span className="dial-phase">{today.name}</span>
+          {Array.from(
+            { length: cycleLength },
+            (_, index) => {
+              const point = polar(
+                center,
+                ringRadius,
+                index + 1.5,
+                cycleLength
+              );
+
+              return (
+                <circle
+                  key={index}
+                  cx={point.x}
+                  cy={point.y}
+                  r="2"
+                  fill="white"
+                  opacity="0.8"
+                />
+              );
+            }
+          )}
+
+          {/* Current day marker */}
+
+          <circle
+            cx={marker.x}
+            cy={marker.y}
+            r="11"
+            fill={today.color}
+            opacity="0.35"
+          />
+
+          <circle
+            cx={marker.x}
+            cy={marker.y}
+            r="7"
+            fill={today.color}
+            stroke="white"
+            strokeWidth="3"
+          />
+        </svg>
+
+        {/* Countdown inside the circle */}
+
+        <div className="femora-cycle-center">
+          <span
+            className="femora-cycle-current-phase"
+            style={{ color: today.color }}
+          >
+            {today.name} phase
+          </span>
+
+          <span className="femora-cycle-countdown">
+            {stale ? "—" : daysToNextPeriod ?? "—"}
+          </span>
+
+          <span className="femora-cycle-countdown-label">
+            {stale
+              ? "Update period log"
+              : "Days until period"}
+          </span>
+
+          <span className="femora-cycle-estimate">
+            Estimated prediction
+          </span>
+        </div>
       </div>
+
+      {/* CLICKABLE PHASE BUTTONS */}
+
+      <div className="femora-phase-grid">
+        {phases.map((item) => (
+          <button
+            key={item.name}
+            type="button"
+            className={[
+              "femora-phase-button",
+              item.name === today.name
+                ? "is-current"
+                : "",
+              selectedPhase === item.name
+                ? "is-selected"
+                : "",
+            ].join(" ")}
+            style={{
+              "--phase-color": item.color,
+            }}
+            onClick={() => togglePhase(item.name)}
+            aria-expanded={
+              selectedPhase === item.name
+            }
+          >
+            <span className="femora-phase-dot" />
+
+            <span className="femora-phase-name">
+              {item.name}
+            </span>
+
+            <span
+              className="femora-phase-arrow"
+              aria-hidden="true"
+            >
+              {selectedPhase === item.name
+                ? "−"
+                : "+"}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* SHOW ONLY SELECTED PHASE DESCRIPTION */}
+
+      {selected ? (
+        <div
+          className="femora-phase-details"
+          style={{
+            "--phase-color": selected.color,
+          }}
+        >
+          <div className="femora-phase-details-header">
+            <strong>{selected.name} phase</strong>
+
+            <button
+              type="button"
+              className="femora-phase-close"
+              onClick={() => setSelectedPhase(null)}
+              aria-label="Close phase details"
+            >
+              ×
+            </button>
+          </div>
+
+          <span className="femora-phase-range">
+            {selected.range}
+          </span>
+
+          <h4>{selected.title}</h4>
+
+          <p>{selected.description}</p>
+
+          {selected.name === today.name && (
+            <span className="femora-phase-active">
+              Estimated current phase
+            </span>
+          )}
+
+          <p className="femora-cycle-disclaimer">
+            Phase dates are estimates and should not
+            be used as a method of contraception.
+          </p>
+        </div>
+      ) : (
+        <p className="femora-phase-hint">
+          Select a phase to learn more
+        </p>
+      )}
+
+      {stale && (
+        <p className="femora-cycle-disclaimer">
+          Log your latest period for a more useful
+          prediction.
+        </p>
+      )}
+
     </div>
   );
 }
 
-export { CYCLE_LENGTH };
 export default CycleDial;

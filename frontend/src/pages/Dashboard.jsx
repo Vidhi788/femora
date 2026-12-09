@@ -31,11 +31,12 @@ import {
 
 import BrandMark from "../components/BrandMark.jsx";
 import Breathe from "../components/Breathe.jsx";
-import CycleDial, {
+import CycleDial from "../components/CycleDial.jsx";
+
+import {
   CYCLE_LENGTH,
-  PHASE_LEGEND,
   phaseForDay,
-} from "../components/CycleDial.jsx";
+} from "../utils/cycleUtils.js";
 import { buildJournalPdf, saveOrSharePdf } from "../utils/journalPdf.js";
 import { THEMES, getStoredTheme, setTheme } from "../theme.js";
 
@@ -432,15 +433,11 @@ function Dashboard({
 
   const cycleDay = summary?.cycleDay ?? 1;
   const cycleLen = summary?.cycleLength ?? CYCLE_LENGTH;
+  const periodDuration = summary?.periodDuration ?? 5;
 
   const phase = {
-    name: summary?.phase ?? phaseForDay(cycleDay).name,
+    name: summary?.phase ?? phaseForDay(cycleDay, cycleLen, periodDuration).name,
   };
-
-  const dialDay = Math.min(
-    CYCLE_LENGTH,
-    Math.max(1, Math.round((cycleDay * CYCLE_LENGTH) / cycleLen))
-  );
 
   const days = summary?.daysToNextPeriod;
 
@@ -1819,30 +1816,28 @@ function Dashboard({
             <div className="dash-card-head">
               <h2>Your cycle</h2>
               <span className="pill">
-                Day {cycleDay} of {cycleLen}
+                {ready ? `Day ${cycleDay} of ${cycleLen}` : "Cycle details"}
               </span>
             </div>
 
             <div className="dash-dial-wrap">
-              <CycleDial day={dialDay} size={210} />
-            </div>
-
-            <div className="dash-phasebar">
-              {PHASE_LEGEND.map((item) => (
-                <div
-                  key={item.name}
-                  className={`dash-phase ${
-                    item.name === phase.name ? "is-now" : ""
-                  }`}
-                  style={{
-                    flexGrow: item.to - item.from + 1,
-                    "--c": item.color,
-                  }}
-                >
-                  <span className="dash-phase-fill" />
-                  <small>{item.name}</small>
-                </div>
-              ))}
+              {ready ? (
+                <CycleDial
+                  day={cycleDay}
+                  cycleLength={cycleLen}
+                  periodDuration={periodDuration}
+                  daysToNextPeriod={summary.daysToNextPeriod}
+                  phase={summary.phase}
+                  stale={summary.lastPeriodStale}
+                  size={280}
+                />
+              ) : (
+                <p className="femora-cycle-disclaimer">
+                  {banner.state === "loading"
+                    ? "Loading your cycle details..."
+                    : "Your cycle details are currently unavailable."}
+                </p>
+              )}
             </div>
           </article>
 
