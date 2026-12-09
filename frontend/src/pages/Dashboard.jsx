@@ -144,36 +144,6 @@ const MOODS = [
   { emoji: "⚡", label: "Energized" },
 ];
 
-const STATS = [
-  {
-    label: "Hydration",
-    value: "6",
-    unit: "/ 8 cups",
-    hint: "2 more to reach your goal",
-    pct: 75,
-    icon: Droplets,
-    cls: "tile-sage",
-  },
-  {
-    label: "Sleep",
-    value: "7.4",
-    unit: "h",
-    hint: "Last night",
-    pct: 82,
-    icon: Moon,
-    cls: "tile-plum",
-  },
-  {
-    label: "Mood",
-    value: "4.2",
-    unit: "/ 5",
-    hint: "Average this week",
-    pct: 84,
-    icon: Smile,
-    cls: "tile-gold",
-  },
-];
-
 const TIPS = {
   Menstrual:
     "Rest is part of the plan. Iron-rich food, a warm compress and a slow walk or gentle yoga can make these days easier.",
@@ -404,7 +374,22 @@ function Dashboard({
 
   const [bellOpen, setBellOpen] = useState(false);
   const [theme, setThemeState] = useState(getStoredTheme);
-  const [mood, setMood] = useState("");
+  const [wellness, setWellness] = useState(null);
+  const [wellnessError, setWellnessError] = useState("");
+  const [wellnessBusy, setWellnessBusy] = useState(false);
+  const [wellnessRetry, setWellnessRetry] = useState(0);
+  const [wellnessEditor, setWellnessEditor] = useState(null);
+  const [wellnessValue, setWellnessValue] = useState("");
+  const currentWellness = wellness?.userId === user?.userId ? wellness.data : null;
+  const mood = MOODS.find(item => item.label.toLowerCase() === currentWellness?.mood?.toLowerCase())?.label || "";
+  const cups = currentWellness?.hydrationCups;
+  const sleep = currentWellness?.sleepHours;
+  const goal = currentWellness?.hydrationGoal || 8;
+  const stats = [
+    { label: "Hydration", value: cups ?? "—", unit: `/ ${goal} cups`, hint: cups == null ? "Log your water" : cups >= goal ? "Goal reached" : `${goal - cups} cups to your goal`, pct: cups == null ? 0 : Math.min(100, cups / goal * 100), icon: Droplets, cls: "tile-sage" },
+    { label: "Sleep", value: sleep ?? "—", unit: "h", hint: sleep == null ? "Log last night's sleep" : "Last night · tap to edit", pct: sleep == null ? 0 : Math.min(100, sleep / 8 * 100), icon: Moon, cls: "tile-plum" },
+    { label: "Mood", value: mood || "—", unit: "", hint: mood ? "Today's check-in" : "Log how you feel", pct: null, icon: Smile, cls: "tile-gold" },
+  ];
   const [tries, setTries] = useState(0);
   const [summary, setSummary] = useState(null);
   const [pickOpen, setPickOpen] = useState(false);
@@ -599,11 +584,6 @@ function Dashboard({
 
         setEntries(data);
 
-        const today = data.find(
-          (entry) => entry.entryDate === todayIso() && entry.mood
-        );
-
-        if (today) setMood(today.mood);
       } catch {
         // Journal is optional.
       }
@@ -628,6 +608,7 @@ function Dashboard({
         setLogOpen(false);
         setPickOpen(false);
         setJournalOpen(false);
+        setWellnessEditor(null);
         setSearchOpen(false);
         setSearchQuery("");
       }
@@ -817,29 +798,54 @@ function Dashboard({
     }
   }
 
-  async function saveCheckin(label) {
-    setMood(label);
+  useEffect(() => {
+    if (!user?.userId) return;
+    let cancelled = false;
+    async function load() {
+      try {
+        const response = await apiFetch(`${API_BASE}/api/checkins/today`);
+        if (!response.ok) throw new Error("Could not load wellness data.");
+        const data = await response.json();
+        if (!cancelled) { setWellness({ userId: user.userId, data }); setWellnessError(""); }
+      } catch (error) {
+        if (!cancelled) setWellnessError(error.message);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, [user?.userId, wellnessRetry]);
 
+  async function saveWellness(patch) {
+    if (!currentWellness || wellnessBusy) return;
+    setWellnessBusy(true);
+    setWellnessError("");
     try {
-      const response = await apiFetch(`${API_BASE}/api/journal/checkin`, {
+      const response = await apiFetch(`${API_BASE}/api/checkins`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entryDate: todayIso(), mood: label }),
+        body: JSON.stringify(patch),
       });
-
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || "Could not save your check-in.");
+        throw new Error(data.message || "Could not save check-in.");
       }
-
-      setJournalTries((count) => count + 1);
+      const refreshed = await apiFetch(`${API_BASE}/api/checkins/today`);
+      if (!refreshed.ok) throw new Error("Saved, but could not refresh. Please retry.");
+      setWellness({ userId: user.userId, data: await refreshed.json() });
+      setWellnessEditor(null);
     } catch (error) {
-      onToast({
-        tone: "info",
-        title: "Check-in not saved",
-        message: error.message,
-      });
-    }
+      setWellnessError(error.message);
+      onToast?.({ tone: "info", title: "Wellness update", message: error.message });
+    } finally { setWellnessBusy(false); }
+  }
+
+  function saveCheckin(label) {
+    return saveWellness({ mood: label.toLowerCase() });
+  }
+
+  function openWellnessEditor(label) {
+    setWellnessError("");
+    setWellnessValue(String((label === "Hydration" ? cups : sleep) ?? ""));
+    setWellnessEditor(label);
   }
 
   async function downloadJournalPdf() {
@@ -1131,6 +1137,26 @@ function Dashboard({
 
   return (
     <div className={`dash-shell ${menuOpen ? "is-mobile-nav-open" : ""}`}>
+      {wellnessEditor && (
+        <div className="dash-modal" onClick={() => !wellnessBusy && setWellnessEditor(null)}>
+          <form className="dash-modal-card" role="dialog" aria-modal="true" aria-label={`Log ${wellnessEditor}`} onClick={event => event.stopPropagation()} onSubmit={event => {
+            event.preventDefault();
+            if (wellnessValue.trim() === "") return;
+            const value = Number(wellnessValue);
+            saveWellness(wellnessEditor === "Hydration" ? { hydrationCups: value } : { sleepHours: value });
+          }}>
+            <h2>Log {wellnessEditor.toLowerCase()}</h2>
+            <p>{wellnessEditor === "Hydration" ? "Enter your total cups of water today." : "Enter how many hours you slept last night."}</p>
+            <label htmlFor="wellness-value">{wellnessEditor === "Hydration" ? "Cups" : "Hours"}</label>
+            <input id="wellness-value" type="number" min="0" max={wellnessEditor === "Hydration" ? 50 : 24} step={wellnessEditor === "Hydration" ? 1 : 0.1} required value={wellnessValue} onChange={event => setWellnessValue(event.target.value)} />
+            {wellnessError && <p className="dash-modal-error" role="alert">{wellnessError}</p>}
+            <div className="dash-modal-actions">
+              <button type="button" className="btn btn-ghost" disabled={wellnessBusy} onClick={() => setWellnessEditor(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={wellnessBusy}>{wellnessBusy ? "Saving..." : "Save"}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {/* SYMPTOM CHECKER MODAL */}
 
       {pickOpen ? (
@@ -1843,7 +1869,7 @@ function Dashboard({
 
           <div className="dash-right">
             <div className="dash-tiles">
-              {STATS.map((item) => {
+              {stats.map((item) => {
                 const Icon = item.icon;
 
                 return (
@@ -1863,16 +1889,19 @@ function Dashboard({
                       <small>{item.unit}</small>
                     </p>
 
-                    <div className="dash-meter" aria-hidden="true">
+                    {item.pct !== null && <div className="dash-meter" aria-hidden="true">
                       <span style={{ width: `${item.pct}%` }} />
-                    </div>
+                    </div>}
 
                     <p className="dash-tile-hint">{item.hint}</p>
+                    <button type="button" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12, padding: "5px 9px", color: "inherit", background: "transparent" }} disabled={!currentWellness || wellnessBusy} onClick={() => item.label === "Mood" ? document.getElementById("daily-wellness-checkin")?.scrollIntoView({ behavior: "smooth", block: "center" }) : openWellnessEditor(item.label)}>{item.label === "Mood" ? "Check in" : "Log / edit"}</button>
                   </article>
                 );
               })}
             </div>
 
+            {wellnessError && <p role="alert">{wellnessError} <button type="button" className="btn btn-soft" disabled={wellnessBusy} onClick={() => setWellnessRetry(n => n + 1)}>Retry</button></p>}
+            {!currentWellness && !wellnessError && <p role="status">Loading your wellness data...</p>}
             <article className="dash-tip">
               <span className="dash-tip-label">
                 A gentle tip for your {phase.name.toLowerCase()} phase
@@ -1936,7 +1965,7 @@ function Dashboard({
 
         {/* DAILY CHECK-IN */}
 
-        <section className="dash-section" aria-label="Daily check-in">
+        <section id="daily-wellness-checkin" className="dash-section" aria-label="Daily check-in">
           <article className="dash-checkin-card">
             <div className="dash-checkin-copy">
               <h2>How are you feeling today?</h2>
@@ -1972,6 +2001,7 @@ function Dashboard({
                   className={`dash-mood ${
                     mood === item.label ? "is-picked" : ""
                   }`}
+                  disabled={!currentWellness || wellnessBusy}
                   onClick={() => saveCheckin(item.label)}
                   aria-pressed={mood === item.label}
                 >

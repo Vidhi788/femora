@@ -1,30 +1,33 @@
 package com.femora.backend.dashboard;
 
-import com.femora.backend.checkin.CheckInRepository;
-import com.femora.backend.checkin.WellnessCheckIn;
+import com.femora.backend.checkin.WellnessService;
 import com.femora.backend.cycle.CycleRecord;
 import com.femora.backend.cycle.CycleRepository;
+import com.femora.backend.security.UserIdGuard;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api" )
-@CrossOrigin(origins = "http://localhost:5173" )
+@RequestMapping("/api")
+@CrossOrigin(origins = "http://localhost:5173")
 public class DashboardActionsController {
 
     private final CycleRepository cycleRepository;
-    private final CheckInRepository checkInRepository;
+    private final WellnessService wellnessService;
 
     public DashboardActionsController(
             CycleRepository cycleRepository,
-            CheckInRepository checkInRepository
+            WellnessService wellnessService
     ) {
         this.cycleRepository = cycleRepository;
-        this.checkInRepository = checkInRepository;
+        this.wellnessService = wellnessService;
     }
 
     public record CycleRequest(
@@ -42,19 +45,47 @@ public class DashboardActionsController {
     ) {
     }
 
+    private Long authenticatedUserId() {
+
+        Long userId = UserIdGuard.currentUserId();
+
+        if (userId == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Please log in"
+            );
+        }
+
+        return userId;
+    }
+
+    // Existing cycle functionality
+
     @PostMapping("/cycle/start")
     public ResponseEntity<?> startCycle(
             @RequestBody CycleRequest request
     ) {
-        if (request.userId() == null ||
-                request.startDate() == null) {
+
+        Long userId = authenticatedUserId();
+
+        if (request.startDate() == null) {
 
             return ResponseEntity
                     .badRequest()
                     .body(Map.of(
                             "message",
-                            "userId and startDate are required"
+                            "startDate is required"
                     ));
+        }
+
+        if (request.userId() != null &&
+                !userId.equals(request.userId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only use your own account"
+            );
         }
 
         int cycleLength = request.cycleLength() == null
@@ -62,12 +93,13 @@ public class DashboardActionsController {
                 : request.cycleLength();
 
         CycleRecord cycle = new CycleRecord(
-                request.userId(),
+                userId,
                 request.startDate(),
                 cycleLength
         );
 
-        CycleRecord savedCycle = cycleRepository.save(cycle);
+        CycleRecord savedCycle =
+                cycleRepository.save(cycle);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -77,39 +109,61 @@ public class DashboardActionsController {
                 ));
     }
 
+    // Retrieve today's wellness data
+
+    @GetMapping("/checkins/today")
+    public ResponseEntity<WellnessService.WellnessResponse>
+    getTodayCheckIn() {
+
+        Long userId = authenticatedUserId();
+
+        return ResponseEntity.ok(
+                wellnessService.getToday(userId)
+        );
+    }
+
+    // Save or update today's wellness data
+
     @PostMapping("/checkins")
     public ResponseEntity<?> saveCheckIn(
             @RequestBody CheckInRequest request
     ) {
-        if (request.userId() == null ||
-                request.mood() == null ||
-                request.mood().isBlank()) {
 
-            return ResponseEntity
-                    .badRequest()
-                    .body(Map.of(
-                            "message",
-                            "userId and mood are required"
-                    ));
+        Long userId = authenticatedUserId();
+
+        if (request.userId() != null &&
+                !userId.equals(request.userId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only use your own account"
+            );
         }
 
-        WellnessCheckIn checkIn = checkInRepository
-                .findByUserIdAndDate(
-                        request.userId(),
-                        LocalDate.now()
-                )
-                .orElseGet(WellnessCheckIn::new);
+        WellnessService.WellnessResponse saved =
+                wellnessService.updateToday(
+                        userId,
+                        request.mood(),
+                        request.hydrationCups(),
+                        request.sleepHours()
+                );
 
-        checkIn.setUserId(request.userId());
-        checkIn.setDate(LocalDate.now());
-        checkIn.setMood(request.mood());
-        checkIn.setHydrationCups(request.hydrationCups());
-        checkIn.setSleepHours(request.sleepHours());
+        return ResponseEntity.ok(Map.of(
+                "message", "Today's check-in saved",
+                "data", saved
+        ));
+    }
 
-        checkInRepository.save(checkIn);
+    // Retrieve the last seven days
+
+    @GetMapping("/checkins/history")
+    public ResponseEntity<List<WellnessService.WellnessResponse>>
+    getCheckInHistory() {
+
+        Long userId = authenticatedUserId();
 
         return ResponseEntity.ok(
-                Map.of("message", "Today's check-in saved")
+                wellnessService.getWeeklyHistory(userId)
         );
     }
 }

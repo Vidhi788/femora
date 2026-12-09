@@ -1,4 +1,3 @@
-
 package com.femora.backend.checkin;
 
 import com.femora.backend.entity.User;
@@ -25,7 +24,6 @@ public class WellnessCheckIn {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    // Many wellness check-ins belong to one user
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(
@@ -40,7 +38,7 @@ public class WellnessCheckIn {
     @Column(nullable = false)
     private LocalDate date;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private String mood;
 
     private Integer hydrationCups;
