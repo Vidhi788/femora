@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch, API_BASE } from "../api/http.js";
+import WellnessInsights from "./WellnessInsights.jsx";
 
 import {
   Activity,
@@ -49,6 +50,7 @@ const NAV_GROUPS = [
     items: [
       { label: "Overview", icon: Home },
       { label: "Cycle tracker", icon: CalendarDays },
+      { label: "Wellness insights", icon: Activity },
       { label: "Symptom checker", icon: ClipboardList },
     ],
   },
@@ -64,6 +66,7 @@ const NAV_GROUPS = [
 
 // Searchable dashboard pages and features.
 const SEARCH_ITEMS = [
+  { label: "Wellness insights", keywords: "sleep hydration mood history recommendations", type: "Page" },
   {
     label: "Overview",
     keywords: "home dashboard main",
@@ -914,6 +917,10 @@ function Dashboard({
     setActiveNav(label);
     setMenuOpen(false);
 
+    if (label === "Wellness insights") {
+      window.scrollTo({ top: 0 });
+      return;
+    }
     if (label === "Articles & yoga") {
       onOpenYoga?.();
       return;
@@ -947,12 +954,10 @@ function Dashboard({
       return;
     }
 
-    const target =
-      SECTION_IDS[label] &&
-      document.getElementById(SECTION_IDS[label]);
-
-    if (target) {
+    if (SECTION_IDS[label]) {
       window.setTimeout(() => {
+        const target = document.getElementById(SECTION_IDS[label]);
+        if (!target) return;
         target.scrollIntoView({
           behavior: "smooth",
           block: "center",
@@ -996,10 +1001,11 @@ function Dashboard({
         break;
 
       case "Recent activity":
-        document.querySelector(".dash-activity")?.scrollIntoView({
+        setActiveNav("Overview");
+        window.setTimeout(() => document.querySelector(".dash-activity")?.scrollIntoView({
           behavior: "smooth",
           block: "center",
-        });
+        }), 120);
         break;
 
       default:
@@ -1148,7 +1154,7 @@ function Dashboard({
             <h2>Log {wellnessEditor.toLowerCase()}</h2>
             <p>{wellnessEditor === "Hydration" ? "Enter your total cups of water today." : "Enter how many hours you slept last night."}</p>
             <label htmlFor="wellness-value">{wellnessEditor === "Hydration" ? "Cups" : "Hours"}</label>
-            <input id="wellness-value" type="number" min="0" max={wellnessEditor === "Hydration" ? 50 : 24} step={wellnessEditor === "Hydration" ? 1 : 0.1} required value={wellnessValue} onChange={event => setWellnessValue(event.target.value)} />
+            <input id="wellness-value" type="number" min="0" max={wellnessEditor === "Hydration" ? 40 : 24} step={wellnessEditor === "Hydration" ? 1 : 0.1} required value={wellnessValue} onChange={event => setWellnessValue(event.target.value)} />
             {wellnessError && <p className="dash-modal-error" role="alert">{wellnessError}</p>}
             <div className="dash-modal-actions">
               <button type="button" className="btn btn-ghost" disabled={wellnessBusy} onClick={() => setWellnessEditor(null)}>Cancel</button>
@@ -1691,6 +1697,10 @@ function Dashboard({
           </div>
         </header>
 
+        {activeNav === "Wellness insights" ? (
+          <WellnessInsights key={user?.userId} onBack={() => selectNav("Overview")} />
+        ) : (
+        <>
         {/* HERO SECTION */}
 
         <article className="dash-hero">
@@ -2227,6 +2237,8 @@ function Dashboard({
             </a>
           </nav>
         </footer>
+        </>
+        )}
       </section>
     </div>
   );
