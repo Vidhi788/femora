@@ -24,6 +24,22 @@ public class User {
 
     private String name;
 
+    @JsonIgnore
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role = UserRole.USER;
+
+    @JsonIgnore
+    @Column(name = "is_official", nullable = false)
+    private boolean official = false;
+
+    @JsonIgnore
+    public UserRole getRole() { return role; }
+
+    @JsonIgnore
+    public boolean isOfficial() { return official; }
+
+
     // One user can have many period logs
     @JsonIgnore
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)

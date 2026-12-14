@@ -32,8 +32,17 @@ public class AuthController {
         this.emailVerificationService = emailVerificationService;
     }
 
+    public record RegisterRequest(String email, String password, String name) {}
+    public record LoginRequest(String email, String password) {}
+
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody User user) {
+    public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
+        if (request.email() == null || request.email().isBlank() ||
+                request.password() == null || request.password().isBlank() ||
+                request.name() == null || request.name().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Name, email and password are required"));
+        }
+        User user = new User(request.email(), request.password(), request.name());
 
         String email = user.getEmail() == null ? "" : user.getEmail().trim().toLowerCase();
         user.setEmail(email);
@@ -59,18 +68,18 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody User loginUser) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest loginUser) {
 
-        String rawEmail = loginUser.getEmail() == null ? "" : loginUser.getEmail().trim();
+        String rawEmail = loginUser.email() == null ? "" : loginUser.email().trim();
 
         // New accounts are stored in lowercase; older ones may not be, so try both.
         User existingUser = userRepository.findByEmail(rawEmail)
                 .or(() -> userRepository.findByEmail(rawEmail.toLowerCase()))
                 .orElse(null);
 
-        if (existingUser == null ||
+        if (existingUser == null || loginUser.password() == null ||
                 !passwordEncoder.matches(
-                        loginUser.getPassword(),
+                        loginUser.password(),
                         existingUser.getPassword()
                 )) {
 
@@ -83,7 +92,9 @@ public class AuthController {
                 Map.of(
                         "message", "Login successful",
                         "userId", existingUser.getId(),
-                        "name", existingUser.getName(),
+                        "name", existingUser.getName() == null ? "" : existingUser.getName(),
+                        "role", existingUser.getRole().name(),
+                        "official", existingUser.isOfficial(),
                         "email", existingUser.getEmail(),
                         // signed login token: the frontend sends it with every request
                         "token", jwtService.issue(existingUser.getId())
