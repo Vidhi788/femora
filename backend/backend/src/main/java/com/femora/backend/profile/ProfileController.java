@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.Map;
+import com.femora.backend.security.UserIdGuard;
 
 @RestController
 @RequestMapping("/api/profile")
@@ -31,6 +32,9 @@ public class ProfileController {
     public ResponseEntity<?> getProfile(
             @RequestParam Long userId
     ) {
+        Long me = UserIdGuard.currentUserId();
+        if (me == null) return ResponseEntity.status(401).build();
+        if (!me.equals(userId)) return ResponseEntity.status(403).build();
         return profileRepository
                 .findByUserId(userId)
                 .<ResponseEntity<?>>map(profile ->
@@ -47,9 +51,13 @@ public class ProfileController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<?> saveProfile(
             @RequestBody UserProfile profile
     ) {
+        Long me = UserIdGuard.currentUserId();
+        if (me == null) return ResponseEntity.status(401).build();
+        if (!me.equals(profile.getUserId())) return ResponseEntity.status(403).build();
         if (profile.getUserId() == null ||
                 profile.getAge() == null ||
                 profile.getLastPeriodDate() == null) {
@@ -74,8 +82,13 @@ public class ProfileController {
             profile.setRegularCycles(true);
         }
 
+        if (profile.getLastPeriodDate().isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) return ResponseEntity.badRequest().body(Map.of("message", "Period date cannot be in the future"));
+        if (profileRepository.findByUserId(me).isPresent()) return ResponseEntity.status(409).body(Map.of("message", "Profile already exists"));
         UserProfile savedProfile =
                 profileRepository.save(profile);
+        if (!periodLogRepository.existsByUserIdAndStartDate(me, profile.getLastPeriodDate())) {
+            periodLogRepository.save(new PeriodLog(me, profile.getLastPeriodDate()));
+        }
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -92,6 +105,10 @@ public class ProfileController {
     public ResponseEntity<?> updateProfile(
             @RequestBody UserProfile profile
     ) {
+        Long me = UserIdGuard.currentUserId();
+        if (me == null) return ResponseEntity.status(401).build();
+        if (!me.equals(profile.getUserId())) return ResponseEntity.status(403).build();
+        if (profile.getLastPeriodDate() != null && profile.getLastPeriodDate().isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) return ResponseEntity.badRequest().body(Map.of("message", "Period date cannot be in the future"));
         if (profile.getUserId() == null) {
             return ResponseEntity
                     .badRequest()

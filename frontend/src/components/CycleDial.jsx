@@ -99,7 +99,7 @@ function CycleDial({
           maxWidth: "100%",
         }}
         role="img"
-        aria-label={`Estimated cycle day ${day} of ${cycleLength}, ${today.name} phase`}
+        aria-label={stale ? (daysToNextPeriod === 0 ? "Period expected today" : `${Math.abs(daysToNextPeriod)} days late`) : `Estimated cycle day ${day} of ${cycleLength}, ${today.name} phase`}
       >
         <svg
           viewBox={`0 0 ${view} ${view}`}
@@ -160,22 +160,22 @@ function CycleDial({
 
           {/* Current day marker */}
 
-          <circle
+          {!stale && <circle
             cx={marker.x}
             cy={marker.y}
             r="11"
             fill={today.color}
             opacity="0.35"
-          />
+          />}
 
-          <circle
+          {!stale && <circle
             cx={marker.x}
             cy={marker.y}
             r="7"
             fill={today.color}
             stroke="white"
             strokeWidth="3"
-          />
+          />}
         </svg>
 
         {/* Countdown inside the circle */}
@@ -183,18 +183,18 @@ function CycleDial({
         <div className="femora-cycle-center">
           <span
             className="femora-cycle-current-phase"
-            style={{ color: today.color }}
+            style={{ color: stale ? "inherit" : today.color }}
           >
-            {today.name} phase
+            {stale ? (daysToNextPeriod === 0 ? "Expected today" : "Late period") : `${today.name} phase`}
           </span>
 
           <span className="femora-cycle-countdown">
-            {stale ? "—" : daysToNextPeriod ?? "—"}
+            {stale ? Math.abs(daysToNextPeriod ?? 0) : daysToNextPeriod ?? "—"}
           </span>
 
           <span className="femora-cycle-countdown-label">
             {stale
-              ? "Update period log"
+              ? (daysToNextPeriod === 0 ? "Due today" : (Math.abs(daysToNextPeriod) === 1 ? "Day late" : "Days late"))
               : "Days until period"}
           </span>
 
@@ -213,7 +213,7 @@ function CycleDial({
             type="button"
             className={[
               "femora-phase-button",
-              item.name === today.name
+              !stale && item.name === today.name
                 ? "is-current"
                 : "",
               selectedPhase === item.name
@@ -276,7 +276,7 @@ function CycleDial({
 
           <p>{selected.description}</p>
 
-          {selected.name === today.name && (
+          {!stale && selected.name === today.name && (
             <span className="femora-phase-active">
               Estimated current phase
             </span>
@@ -295,8 +295,7 @@ function CycleDial({
 
       {stale && (
         <p className="femora-cycle-disclaimer">
-          Log your latest period for a more useful
-          prediction.
+          If your period has started, log its start date. Otherwise, log it when it starts.
         </p>
       )}
 

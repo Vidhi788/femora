@@ -1,0 +1,41 @@
+/* Femora period history — scoped to the history section */
+.ph-card{display:grid;gap:18px;padding:24px;background:linear-gradient(135deg,#fffaf6,#f8e8df);border:1px solid #f0ded6;border-radius:24px;box-shadow:0 10px 30px rgba(81,43,55,.08);color:#432638}
+.ph-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ph-head h3,.ph-trend h3{margin:0 0 5px;font-family:Georgia,serif;font-size:1.15rem;color:inherit}
+.ph-head p,.ph-note,.ph-card small{font-size:.82rem;color:#795d62}
+.ph-head p{margin:0}
+.ph-head label{display:flex;align-items:center;gap:8px;font-size:.85rem}
+.ph-head select,.ph-head input{font:inherit;color:inherit;background:#fffaf6;border:1px solid #d9bcb6;border-radius:10px;padding:9px;max-width:100%}
+.ph-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ph-stats>div{border:1px solid rgba(120,80,90,.12);border-radius:17px;padding:17px;background:#f4dce3;min-width:0}
+.ph-stats>div:nth-child(2){background:#f7e3c6}
+.ph-stats>div:nth-child(3){background:#dce8d7}
+.ph-stats strong,.ph-list small{display:block}
+.ph-stats strong{font-family:Georgia,serif;font-size:1.45rem;margin-top:7px;overflow-wrap:anywhere}
+.ph-list{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+.ph-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #ead8d4;border-left:4px solid #c88499;border-radius:15px;padding:14px 16px;background:#fffaf7;transition:box-shadow .18s,transform .18s}
+.ph-list li:hover{box-shadow:0 5px 15px rgba(81,43,55,.08);transform:translateY(-1px)}
+.ph-list li>div:last-child{text-align:right}
+.ph-list li strong{color:inherit;font-size:.95rem}
+.ph-list li small{margin-top:4px}
+.ph-card .btn{border:1px solid #d9bcb6;border-radius:999px;padding:10px 17px;color:#694454;background:#fffaf6;transition:filter .18s,box-shadow .18s;white-space:normal}
+.ph-card .ph-head:has(>button:nth-child(2):last-child)>button:nth-child(2){background:linear-gradient(135deg,#d99078,#a9513e);color:white;border-color:transparent;box-shadow:0 4px 12px rgba(169,81,62,.2)}
+.ph-card .btn:hover:not(:disabled){filter:brightness(.96);box-shadow:0 4px 12px rgba(81,43,55,.12)}
+.ph-card .btn:disabled{opacity:.5;cursor:not-allowed}
+.ph-card :is(button,input,select):focus-visible{outline:2px solid #b65f78;outline-offset:3px}
+.ph-trend{display:grid;gap:10px;padding:16px;border-radius:16px;background:#fffaf6;border:1px solid #ead8d4}
+.ph-bar-row{display:grid;grid-template-columns:110px minmax(0,1fr) 65px;align-items:center;gap:8px;font-size:.8rem}
+.ph-track{background:#eedfe4;border-radius:999px;height:12px;overflow:hidden}
+.ph-track>div{height:100%;background:linear-gradient(90deg,#d99aab,#ad647f);border-radius:999px}
+.ph-note{margin:0;padding-top:12px;border-top:1px solid #e8d5cf;line-height:1.55}
+html[data-theme="dark"] .ph-card{background:linear-gradient(135deg,#302432,#251e28);border-color:#52404f;color:#fff5f0}
+html[data-theme="dark"] .ph-card :is(small,.ph-note,.ph-head p){color:#ddcdd2}
+html[data-theme="dark"] .ph-stats>div{background:#523344;border-color:#694b58}
+html[data-theme="dark"] .ph-stats>div:nth-child(2){background:#514031}
+html[data-theme="dark"] .ph-stats>div:nth-child(3){background:#34463d}
+html[data-theme="dark"] .ph-card :is(.ph-list li,.ph-trend,.ph-head select,.ph-head input,.btn){background:#302631;border-color:#52404f;color:#fff5f0}
+html[data-theme="dark"] .ph-list li{border-left-color:#d99aab}
+html[data-theme="dark"] .ph-track{background:#52404f}
+html[data-theme="dark"] .ph-note{border-color:#52404f}
+@media(max-width:600px){.ph-card{padding:16px;gap:14px}.ph-stats{grid-template-columns:1fr}.ph-stats>div{padding:13px}.ph-stats strong{font-size:1.25rem}.ph-head>button{flex:1 1 135px}.ph-bar-row{grid-template-columns:90px minmax(0,1fr) 55px;font-size:.72rem}.ph-list li{padding:12px}}
+@media(prefers-reduced-motion:reduce){.ph-card *{transition:none}.ph-list li:hover{transform:none}}

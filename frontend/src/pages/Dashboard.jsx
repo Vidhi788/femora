@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch, API_BASE } from "../api/http.js";
+import PeriodHistory from "./PeriodHistory.jsx";
 import WellnessInsights from "./WellnessInsights.jsx";
 
 import {
@@ -418,6 +419,9 @@ function Dashboard({
 
   const now = new Date();
   const ready = Boolean(summary);
+  const [notYetKey, setNotYetKey] = useState(null);
+  const periodKey = `${user?.userId}:${summary?.nextPeriodDate}:${todayIso()}`;
+  const due = ready && summary.lastPeriodStale;
 
   const cycleDay = summary?.cycleDay ?? 1;
   const cycleLen = summary?.cycleLength ?? CYCLE_LENGTH;
@@ -431,6 +435,8 @@ function Dashboard({
 
   const periodText = !ready
     ? "..."
+    : summary.lastPeriodStale
+    ? (days === 0 ? "Due today" : `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} late`)
     : days === 0
     ? "Today"
     : days === 1
@@ -439,9 +445,14 @@ function Dashboard({
 
   const fertileText = !ready
     ? "..."
+    : summary.lastPeriodStale
+    ? "Prediction pending"
     : summary.inFertileWindow
     ? "Open now"
     : `In ${summary.daysToFertileWindow} days`;
+
+  const initialHistory = ready && summary.recentPeriods?.length === 1;
+  const periodMessage = days === 0 ? "Your period is expected today." : `Your period is ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} later than expected.`;
 
   const todayIndex = (now.getDay() + 6) % 7;
 
@@ -1101,7 +1112,7 @@ function Dashboard({
           value: formatDate(summary.lastPeriodDate),
         },
         {
-          label: "Next period",
+          label: "Expected period",
           value: formatDate(summary.nextPeriodDate),
         },
       ]
@@ -1681,7 +1692,7 @@ function Dashboard({
                 <div className="dash-note">
                   <Zap size={16} aria-hidden="true" />
                   <span>
-                    {summary?.reminderMessage ??
+                    {due ? periodMessage : summary?.reminderMessage ??
                       "You have no reminders right now."}
                   </span>
                 </div>
@@ -1714,11 +1725,7 @@ function Dashboard({
             <p className="dash-hero-text">
               {ready ? (
                 <>
-                  Day {cycleDay} of your cycle, in the{" "}
-                  {phase.name.toLowerCase()} phase.{" "}
-                  {summary.lastPeriodStale
-                    ? "Your last logged period was a while ago, so these dates are estimates."
-                    : "Warm food, water and an early night usually help."}{" "}
+                  {due ? `${periodMessage} Log your period when it starts.` : initialHistory ? "Your cycle tracker is ready! Your predictions use the period date you provided. Log your next period when it starts." : `Day ${cycleDay} of your cycle, in the estimated ${phase.name.toLowerCase()} phase.`}{" "}
                   What you log stays private to this account.
                 </>
               ) : (
@@ -1748,8 +1755,10 @@ function Dashboard({
           </div>
 
           <ul className="dash-facts">
+            <li><span>Last period</span><strong>{ready ? formatDate(summary.lastPeriodDate) : "..."}</strong></li>
+            <li><span>Expected period</span><strong>{ready ? formatDate(summary.nextPeriodDate) : "..."}</strong></li>
             <li>
-              <span>Next period</span>
+              <span>Period status</span>
               <strong>{periodText}</strong>
             </li>
 
@@ -1760,14 +1769,23 @@ function Dashboard({
 
             <li>
               <span>Current phase</span>
-              <strong>{phase.name}</strong>
+              <strong>{!ready ? "..." : due ? "Not yet known" : phase.name}</strong>
             </li>
           </ul>
         </article>
 
+        {due && (
+          <section className="dash-card dash-period-confirm" aria-label="Period update">
+            <div><h2>{periodText}</h2><p>{notYetKey === periodKey ? "No problem. Log your period when it starts." : "Has your period started?"}</p></div>
+            <div className="dash-period-actions">
+              <button type="button" className="btn btn-primary" onClick={openLog}>Yes, log period</button>
+              {notYetKey !== periodKey && <button type="button" className="btn btn-ghost" onClick={() => setNotYetKey(periodKey)}>Not yet</button>}
+            </div>
+          </section>
+        )}
         {/* PERIOD REMINDER */}
 
-        {summary?.reminderMessage && !reminderHidden ? (
+        {summary?.reminderMessage && !reminderHidden && !due ? (
           <div
             className={`dash-banner is-reminder reminder-${summary.reminderType}`}
             role="status"
@@ -1852,7 +1870,7 @@ function Dashboard({
             <div className="dash-card-head">
               <h2>Your cycle</h2>
               <span className="pill">
-                {ready ? `Day ${cycleDay} of ${cycleLen}` : "Cycle details"}
+                {ready ? (summary.lastPeriodStale ? periodText : `Day ${cycleDay} of ${cycleLen}`) : "Cycle details"}
               </span>
             </div>
 
@@ -1914,10 +1932,10 @@ function Dashboard({
             {!currentWellness && !wellnessError && <p role="status">Loading your wellness data...</p>}
             <article className="dash-tip">
               <span className="dash-tip-label">
-                A gentle tip for your {phase.name.toLowerCase()} phase
+                {summary?.lastPeriodStale ? "A gentle wellness tip" : `A gentle tip for your ${phase.name.toLowerCase()} phase`}
               </span>
 
-              <p>{TIPS[phase.name]}</p>
+              <p>{summary?.lastPeriodStale ? "Track how you feel and log your next period when it starts." : TIPS[phase.name]}</p>
 
               <button
                 type="button"
@@ -1930,6 +1948,8 @@ function Dashboard({
             </article>
           </div>
         </section>
+
+        <PeriodHistory key={user?.userId} userId={user?.userId} summary={summary} userName={user?.name} />
 
         {/* USER PROFILE DETAILS */}
 
@@ -1955,7 +1975,7 @@ function Dashboard({
             <div className="dash-detail-cta">
               <p>
                 {ready
-                  ? `Your average cycle is ${summary.cycleLength} days. Log each new period and Femora keeps learning from your own history.`
+                  ? `Your predicted cycle length is ${summary.cycleLength} days. Log each new period and Femora keeps learning from your own history.`
                   : banner.state === "loading"
                   ? "Loading your details..."
                   : "Your profile details are currently unavailable. Please check your profile and try again."}

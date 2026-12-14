@@ -31,20 +31,22 @@ public class CycleService {
         }
 
         UserProfile profile = found.get();
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
 
         // Every known period start: the date from onboarding plus each logged one.
         TreeSet<LocalDate> starts = new TreeSet<>();
         starts.add(LocalDate.parse(String.valueOf(profile.getLastPeriodDate())));
         logs.findByUserIdOrderByStartDateDesc(userId).forEach(log -> starts.add(log.getStartDate()));
 
+        starts.removeIf(date -> date.isAfter(today));
+        if (starts.isEmpty()) return Optional.empty();
         List<LocalDate> ascending = new ArrayList<>(starts);
         LocalDate latest = ascending.stream()
                 .filter(date -> !date.isAfter(today))
                 .max(LocalDate::compareTo)
                 .orElse(ascending.get(0));
 
-        // Learn the average cycle length from the gaps between logged periods.
+        // Use the profile baseline until at least three eligible completed intervals exist.
         List<Integer> gaps = new ArrayList<>();
         for (int i = 1; i < ascending.size(); i++) {
             long gap = ChronoUnit.DAYS.between(ascending.get(i - 1), ascending.get(i));
@@ -54,7 +56,7 @@ public class CycleService {
         }
 
         Integer cycleLength = profile.getAverageCycleLength();
-        if (!gaps.isEmpty()) {
+        if (gaps.size() >= 3) {
             List<Integer> recent = gaps.subList(Math.max(0, gaps.size() - 6), gaps.size());
             cycleLength = (int) Math.round(recent.stream().mapToInt(Integer::intValue).average().orElse(28));
         }

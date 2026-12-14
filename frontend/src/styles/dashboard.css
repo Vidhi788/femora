@@ -2428,3 +2428,9 @@
     transform: none;
   }
 }
+/* Phase 2D: period status */
+.dash-period-confirm { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin:16px 0; padding:20px; }
+.dash-period-confirm h2 { margin:0 0 6px; font-size:1.2rem; }
+.dash-period-confirm p { margin:0; }
+.dash-period-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.dash-facts strong { text-align:right; overflow-wrap:anywhere; }

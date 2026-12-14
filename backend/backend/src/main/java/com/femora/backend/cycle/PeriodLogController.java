@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.Map;
+import com.femora.backend.security.UserIdGuard;
 
 @RestController
 @RequestMapping("/api/cycle")
@@ -27,11 +28,14 @@ public class PeriodLogController {
     /** Saves a new period start date and returns the freshly calculated summary. */
     @PostMapping("/log")
     public ResponseEntity<?> log(@RequestBody LogRequest request) {
-        if (request.userId() == null || request.startDate() == null) {
+        Long me = UserIdGuard.currentUserId();
+        if (me == null) return ResponseEntity.status(401).build();
+        if (request.userId() != null && !me.equals(request.userId())) return ResponseEntity.status(403).build();
+        if (request.startDate() == null) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please choose a date."));
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
 
         if (request.startDate().isAfter(today)) {
             return ResponseEntity.badRequest().body(Map.of("message", "The date cannot be in the future."));
@@ -41,14 +45,14 @@ public class PeriodLogController {
             return ResponseEntity.badRequest().body(Map.of("message", "Please choose a date within the last year."));
         }
 
-        if (cycleService.summaryFor(request.userId()).isEmpty()) {
+        if (cycleService.summaryFor(me).isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("message", "Profile not found"));
         }
 
-        if (!logs.existsByUserIdAndStartDate(request.userId(), request.startDate())) {
-            logs.save(new PeriodLog(request.userId(), request.startDate()));
+        if (!logs.existsByUserIdAndStartDate(me, request.startDate())) {
+            logs.save(new PeriodLog(me, request.startDate()));
         }
 
-        return ResponseEntity.ok(cycleService.summaryFor(request.userId()).orElseThrow());
+        return ResponseEntity.ok(cycleService.summaryFor(me).orElseThrow());
     }
 }

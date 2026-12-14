@@ -27,11 +27,11 @@ public final class CycleCalculator {
         int periodDuration = clamp(periodDurationDays == null ? 5 : periodDurationDays, 2, 10);
 
         long daysSince = Math.max(0, ChronoUnit.DAYS.between(lastPeriod, today));
-        long cyclesPassed = daysSince / cycleLength;
-        int cycleDay = (int) (daysSince % cycleLength) + 1;
+        boolean stale = daysSince >= cycleLength;
+        int cycleDay = (int) daysSince + 1;
 
         // Start of the cycle we are in right now (projected forward if the user has not logged a newer period).
-        LocalDate cycleStart = lastPeriod.plusDays(cyclesPassed * cycleLength);
+        LocalDate cycleStart = lastPeriod;
         LocalDate nextPeriod = cycleStart.plusDays(cycleLength);
 
         // Luteal phase is about 14 days, so ovulation is roughly 14 days before the next period.
@@ -50,7 +50,9 @@ public final class CycleCalculator {
             phase = "Luteal";
         }
 
-        boolean inFertileWindow = cycleDay >= fertileStartDay && cycleDay <= fertileEndDay;
+        if (stale) phase = "Unconfirmed";
+
+        boolean inFertileWindow = !stale && cycleDay >= fertileStartDay && cycleDay <= fertileEndDay;
 
         int daysToFertile;
         if (inFertileWindow) {
@@ -102,12 +104,12 @@ public final class CycleCalculator {
                 phase,
                 nextPeriod,
                 (int) ChronoUnit.DAYS.between(today, nextPeriod),
-                ovulationDate,
-                fertileStart,
-                fertileEnd,
-                daysToFertile,
+                stale ? null : ovulationDate,
+                stale ? null : fertileStart,
+                stale ? null : fertileEnd,
+                stale ? -1 : daysToFertile,
                 inFertileWindow,
-                daysSince >= cycleLength,
+                stale,
                 regularCycles,
                 age,
                 bmi,
