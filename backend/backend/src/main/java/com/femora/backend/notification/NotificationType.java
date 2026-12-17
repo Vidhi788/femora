@@ -1,0 +1,6 @@
+package com.femora.backend.notification;
+
+public enum NotificationType {
+ POST_APPROVED, POST_REJECTED, COMMENT_APPROVED, COMMENT_REJECTED,
+ REPORT_DISMISSED, REPORT_RESOLVED, POST_HIDDEN, COMMENT_HIDDEN
+}

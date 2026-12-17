@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, API_BASE } from "../api/http.js";
 import PeriodHistory from "./PeriodHistory.jsx";
 import WellnessInsights from "./WellnessInsights.jsx";
+import CommunityNotifications, { useNotificationCount } from "../components/CommunityNotifications.jsx";
 import Community from "./Community.jsx";
 import CommunityAdmin from "./CommunityAdmin.jsx";
 
@@ -384,6 +385,7 @@ function Dashboard({
   const [searchOpen, setSearchOpen] = useState(false);
 
   const [bellOpen, setBellOpen] = useState(false);
+  const [unreadNotifications, refreshNotifications] = useNotificationCount(user?.userId, bellOpen);
   const [theme, setThemeState] = useState(getStoredTheme);
   const [wellness, setWellness] = useState(null);
   const [wellnessError, setWellnessError] = useState("");
@@ -1680,13 +1682,14 @@ function Dashboard({
             <button
               type="button"
               className={`dash-icon-btn ${
-                bellOpen || !summary?.reminderMessage ? "" : "has-dot"
+                bellOpen || (!summary?.reminderMessage && !unreadNotifications) ? "" : "has-dot"
               }`}
               onClick={() => setBellOpen((open) => !open)}
               aria-label="Notifications"
               aria-expanded={bellOpen}
             >
               <Bell size={18} />
+              {unreadNotifications>0 && <span style={{fontSize:11,fontWeight:700}}>{unreadNotifications>99?"99+":unreadNotifications}</span>}
             </button>
 
             {bellOpen ? (
@@ -1695,6 +1698,7 @@ function Dashboard({
                 role="dialog"
                 aria-label="Notifications"
               >
+                <CommunityNotifications key={user?.userId} onChange={refreshNotifications} />
                 <p className="dash-notes-title">Today</p>
 
                 <div className="dash-note">

@@ -7,7 +7,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "community_reports", uniqueConstraints = {@UniqueConstraint(name = "uk_community_post_report", columnNames = {"post_id", "user_id"}), @UniqueConstraint(name = "uk_community_comment_report", columnNames = {"comment_id", "user_id"})})
+@Table(name = "community_reports")
 public class CommunityReport {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

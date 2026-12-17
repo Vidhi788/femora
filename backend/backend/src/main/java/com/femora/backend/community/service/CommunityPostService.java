@@ -5,6 +5,8 @@ import com.femora.backend.community.enums.*;
 import com.femora.backend.community.repository.*;
 import com.femora.backend.entity.User;
 import com.femora.backend.repository.UserRepository;
+import com.femora.backend.notification.NotificationService;
+import com.femora.backend.notification.NotificationType;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,13 +18,14 @@ import java.time.LocalDateTime;
 @Transactional
 public class CommunityPostService {
     private final CommunityAccessService access;
+    private final NotificationService notifications;
     private final CommunityPostRepository posts;
     private final UserRepository users;
     private final CommunityLikeRepository likes;
     private final CommunityCommentRepository comments;
     private final CommunityBookmarkRepository bookmarks;
-    public CommunityPostService(CommunityAccessService access, CommunityPostRepository posts, UserRepository users, CommunityLikeRepository likes, CommunityCommentRepository comments, CommunityBookmarkRepository bookmarks) {
-        this.access=access; this.posts=posts; this.users=users; this.likes=likes; this.comments=comments; this.bookmarks=bookmarks;
+    public CommunityPostService(NotificationService notifications, CommunityAccessService access, CommunityPostRepository posts, UserRepository users, CommunityLikeRepository likes, CommunityCommentRepository comments, CommunityBookmarkRepository bookmarks) {
+        this.notifications=notifications; this.access=access; this.posts=posts; this.users=users; this.likes=likes; this.comments=comments; this.bookmarks=bookmarks;
     }
     public record CreatePost(String title, String content, CommunityCategory category, Boolean anonymous) {}
     public record CreateOfficialPost(String title, String content, CommunityCategory category, Boolean pinned) {}
@@ -75,6 +78,13 @@ public class CommunityPostService {
         User me=access.requireModerator(); CommunityPost p=posts.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         if(p.getUserId().equals(me.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cannot moderate your own post");
         if(status==ModerationStatus.HIDDEN ? p.getStatus()!=ModerationStatus.PUBLISHED : p.getStatus()!=ModerationStatus.PENDING) throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid moderation transition");
-        p.setStatus(status); return view(posts.saveAndFlush(p),me);
+        p.setStatus(status); posts.saveAndFlush(p);
+        switch(status) {
+            case PUBLISHED -> notifications.create(p.getUserId(), NotificationType.POST_APPROVED, "Post approved", "Your post is now published.", "POST", p.getId());
+            case REJECTED -> notifications.create(p.getUserId(), NotificationType.POST_REJECTED, "Post not approved", "Your post was not approved.", "POST", p.getId());
+            case HIDDEN -> notifications.create(p.getUserId(), NotificationType.POST_HIDDEN, "Post hidden", "Your post has been removed from public view.", "POST", p.getId());
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid moderation status");
+        }
+        return view(p,me);
     }
 }

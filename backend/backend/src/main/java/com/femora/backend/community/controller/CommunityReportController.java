@@ -14,6 +14,8 @@ public class CommunityReportController {
     public Receipt post(@PathVariable Long id,@RequestBody CreateReport input){return service.create(id,false,input);}
     @PostMapping("/comments/{id}/report") @ResponseStatus(HttpStatus.CREATED)
     public Receipt comment(@PathVariable Long id,@RequestBody CreateReport input){return service.create(id,true,input);}
+    @GetMapping("/reports/mine")
+    public Page<MyReport> mine(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="10") int size){return service.mine(page,size);}
     @GetMapping("/admin/reports")
     public Page<Review> queue(@RequestParam(defaultValue="PENDING") ReportStatus status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="10") int size){return service.queue(status,page,size);}
     @PatchMapping("/admin/reports/{id}/hide") public Review hide(@PathVariable Long id){return service.resolve(id,true);}

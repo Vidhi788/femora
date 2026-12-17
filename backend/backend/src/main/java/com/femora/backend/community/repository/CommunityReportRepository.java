@@ -8,7 +8,10 @@ import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 
 public interface CommunityReportRepository extends JpaRepository<CommunityReport, Long> {
-    boolean existsByPostIdAndUserId(Long postId, Long userId);
-    boolean existsByCommentIdAndUserId(Long commentId, Long userId);
+    boolean existsByPostIdAndUserIdAndStatusIn(Long postId, Long userId, java.util.Collection<ReportStatus> statuses);
+    boolean existsByCommentIdAndUserIdAndStatusIn(Long commentId, Long userId, java.util.Collection<ReportStatus> statuses);
+    Optional<CommunityReport> findFirstByPostIdAndUserIdOrderByIdDesc(Long postId, Long userId);
+    Optional<CommunityReport> findFirstByCommentIdAndUserIdOrderByIdDesc(Long commentId, Long userId);
+    Page<CommunityReport> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
     Page<CommunityReport> findByStatusOrderByCreatedAtAscIdAsc(ReportStatus status, Pageable pageable);
 }

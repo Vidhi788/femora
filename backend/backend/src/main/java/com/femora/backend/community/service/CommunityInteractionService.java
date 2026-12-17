@@ -5,6 +5,8 @@ import com.femora.backend.community.enums.ModerationStatus;
 import com.femora.backend.community.repository.*;
 import com.femora.backend.entity.User;
 import com.femora.backend.repository.UserRepository;
+import com.femora.backend.notification.NotificationService;
+import com.femora.backend.notification.NotificationType;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,14 +20,15 @@ public class CommunityInteractionService {
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager em;
     private final CommunityAccessService access;
+    private final NotificationService notifications;
     private final CommunityPostRepository posts;
     private final CommunityCommentRepository comments;
     private final CommunityLikeRepository likes;
     private final CommunityBookmarkRepository bookmarks;
     private final UserRepository users;
     private final CommunityPostService postService;
-    public CommunityInteractionService(CommunityAccessService access, CommunityPostRepository posts, CommunityCommentRepository comments, CommunityLikeRepository likes, CommunityBookmarkRepository bookmarks, UserRepository users, CommunityPostService postService) {
-        this.access=access; this.posts=posts; this.comments=comments; this.likes=likes; this.bookmarks=bookmarks; this.users=users; this.postService=postService;
+    public CommunityInteractionService(NotificationService notifications, CommunityAccessService access, CommunityPostRepository posts, CommunityCommentRepository comments, CommunityLikeRepository likes, CommunityBookmarkRepository bookmarks, UserRepository users, CommunityPostService postService) {
+        this.notifications=notifications; this.access=access; this.posts=posts; this.comments=comments; this.likes=likes; this.bookmarks=bookmarks; this.users=users; this.postService=postService;
     }
     public record CreateComment(String content, Boolean anonymous) {}
     public record CommentView(Long id, Long postId, String content, boolean anonymous, String authorName, boolean official, ModerationStatus status, LocalDateTime createdAt, boolean mine) {}
@@ -73,7 +76,13 @@ public class CommunityInteractionService {
         em.refresh(c);
         if(c.getUserId().equals(me.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cannot moderate your own comment");
         if(c.getStatus()!=ModerationStatus.PENDING) throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid moderation transition");
-        c.setStatus(status); return view(comments.saveAndFlush(c),me);
+        c.setStatus(status); comments.saveAndFlush(c);
+        switch(status) {
+            case PUBLISHED -> notifications.create(c.getUserId(), NotificationType.COMMENT_APPROVED, "Comment approved", "Your comment is now published.", "COMMENT", c.getId());
+            case REJECTED -> notifications.create(c.getUserId(), NotificationType.COMMENT_REJECTED, "Comment not approved", "Your comment was not approved.", "COMMENT", c.getId());
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid moderation status");
+        }
+        return view(c,me);
     }
     public LikeView toggleLike(Long id) {
         User me=access.requireUser(); published(id,true);
