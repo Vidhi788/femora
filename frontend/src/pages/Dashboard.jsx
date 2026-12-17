@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, API_BASE } from "../api/http.js";
 import PeriodHistory from "./PeriodHistory.jsx";
 import WellnessInsights from "./WellnessInsights.jsx";
+import Community from "./Community.jsx";
 
 import {
   Activity,
@@ -19,6 +20,7 @@ import {
   Menu,
   Moon,
   NotebookTabs,
+  MessageCircle,
   Package,
   RefreshCw,
   Search,
@@ -58,6 +60,7 @@ const NAV_GROUPS = [
   {
     label: "Discover",
     items: [
+      { label: "Community", icon: MessageCircle },
       { label: "Articles & yoga", icon: NotebookTabs },
       { label: "Find a doctor", icon: Stethoscope },
       { label: "Recommendations", icon: Package },
@@ -67,6 +70,7 @@ const NAV_GROUPS = [
 
 // Searchable dashboard pages and features.
 const SEARCH_ITEMS = [
+  { label: "Community", keywords: "posts stories first period support comments bookmarks", type: "Page" },
   { label: "Wellness insights", keywords: "sleep hydration mood history recommendations", type: "Page" },
   {
     label: "Overview",
@@ -928,7 +932,7 @@ function Dashboard({
     setActiveNav(label);
     setMenuOpen(false);
 
-    if (label === "Wellness insights") {
+    if (label === "Wellness insights" || label === "Community") {
       window.scrollTo({ top: 0 });
       return;
     }
@@ -1708,7 +1712,9 @@ function Dashboard({
           </div>
         </header>
 
-        {activeNav === "Wellness insights" ? (
+        {activeNav === "Community" ? (
+          <Community key={user?.userId} />
+        ) : activeNav === "Wellness insights" ? (
           <WellnessInsights key={user?.userId} onBack={() => selectNav("Overview")} />
         ) : (
         <>
