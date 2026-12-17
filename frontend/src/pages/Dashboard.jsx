@@ -3,6 +3,7 @@ import { apiFetch, API_BASE } from "../api/http.js";
 import PeriodHistory from "./PeriodHistory.jsx";
 import WellnessInsights from "./WellnessInsights.jsx";
 import Community from "./Community.jsx";
+import CommunityAdmin from "./CommunityAdmin.jsx";
 
 import {
   Activity,
@@ -21,6 +22,7 @@ import {
   Moon,
   NotebookTabs,
   MessageCircle,
+  ShieldCheck,
   Package,
   RefreshCw,
   Search,
@@ -371,6 +373,7 @@ function Dashboard({
   onOpenSettings,
   onOpenHelp,
 }) {
+  const canModerate = ["ADMIN", "MODERATOR"].includes(user?.role);
   const [activeNav, setActiveNav] = useState("Overview");
 
   // Mobile/tablet drawer state (the sidebar is always visible on desktop).
@@ -929,10 +932,11 @@ function Dashboard({
   // --------------------------------------------------
 
   function selectNav(label) {
+    if (label === "Community Management" && !canModerate) return;
     setActiveNav(label);
     setMenuOpen(false);
 
-    if (label === "Wellness insights" || label === "Community") {
+    if (label === "Wellness insights" || label === "Community" || label === "Community Management") {
       window.scrollTo({ top: 0 });
       return;
     }
@@ -1468,7 +1472,7 @@ function Dashboard({
           </button>
 
           <nav className="dash-nav" aria-label="Main navigation">
-            {NAV_GROUPS.map((group) => (
+            {(canModerate ? [...NAV_GROUPS, { label: "Administration", items: [{ label: "Community Management", icon: ShieldCheck }] }] : NAV_GROUPS).map((group) => (
               <div key={group.label} className="dash-nav-group">
                 <p className="dash-nav-label">{group.label}</p>
 
@@ -1712,7 +1716,9 @@ function Dashboard({
           </div>
         </header>
 
-        {activeNav === "Community" ? (
+        {activeNav === "Community Management" && canModerate ? (
+          <CommunityAdmin key={user?.userId} user={user} />
+        ) : activeNav === "Community" ? (
           <Community key={user?.userId} />
         ) : activeNav === "Wellness insights" ? (
           <WellnessInsights key={user?.userId} onBack={() => selectNav("Overview")} />

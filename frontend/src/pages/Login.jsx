@@ -160,6 +160,8 @@ function Login({
         name: data.name,
         email: data.email || form.email.trim(),
         token: data.token,
+        role: data.role || "USER",
+        official: data.official === true,
         remember,
       };
 
