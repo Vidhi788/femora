@@ -1,295 +1,62 @@
-import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "../api/http.js";
-import UrgentActions from "../components/UrgentActions.jsx";
-import { ArrowLeft, ArrowRight, Check, RefreshCw, Siren } from "lucide-react";
-import "../styles/pcos.css";
-
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8080";
-const PCOS_URL = `${API_BASE}/api/symptom-check/pcos`;
-const HISTORY_URL = `${API_BASE}/api/symptom-check/history`;
-
-// Values must match RED_FLAGS in PcosCheckService.java
-const RED_FLAGS = [
-  { v: "severe_bleeding", l: "Very heavy bleeding (soaking a pad every hour)" },
-  { v: "chest_pain", l: "Chest pain" },
-  { v: "fainting", l: "Fainting or feeling about to faint" },
-  { v: "severe_pelvic_pain", l: "Severe pain in the lower belly or pelvis" },
-];
-
-const YES_NO = [
-  { v: true, l: "Yes" },
-  { v: false, l: "No" },
-];
-
-// key = field name in PcosCheckService.Request
-const QUESTIONS = [
-  {
-    key: "irregularCycle",
-    label: "Are your periods regular?",
-    options: [
-      { v: false, l: "Regular" },
-      { v: true, l: "Irregular" },
-    ],
-  },
-  { key: "weightGain", label: "Recent weight gain", options: YES_NO },
-  { key: "hairGrowth", label: "Extra hair growth on face or body", options: YES_NO },
-  { key: "skinDarkening", label: "Dark patches on skin (neck, underarms)", options: YES_NO },
-  { key: "hairLoss", label: "Hair thinning or loss", options: YES_NO },
-  { key: "pimples", label: "Frequent pimples or acne", options: YES_NO },
-];
-
-// level values come from PcosCheckService.resultFor()
-const LEVELS = {
-  URGENT: { cls: "is-urgent", short: "Urgent" },
-  OUT_OF_RANGE: { cls: "is-neutral", short: "Not available" },
-  LOWER: { cls: "is-low", short: "Lower match" },
-  POSSIBLE: { cls: "is-mid", short: "Possible match" },
-  HIGHER: { cls: "is-high", short: "Higher match" },
-};
-
-function fmt(iso) {
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+import {useEffect,useState} from 'react';
+import {jsPDF} from 'jspdf';
+import {apiFetch,API_BASE} from '../api/http.js';
+import '../styles/pcosV3.css';
+const base=API_BASE+'/api/symptom-check';
+const flags=[['breathing','Difficulty breathing'],['chest','Chest pain'],['faint','Fainting or near fainting'],['bleeding','Very heavy bleeding (soaking a pad every hour)'],['pain','Severe pelvic or lower abdominal pain'],['pregnancyPain','Possible pregnancy with pelvic pain or bleeding']];
+const symptoms=[['weightGain','Recent weight gain'],['hairGrowth','Excess facial or body hair'],['skinDarkening','Darkened skin patches'],['hairLoss','Scalp hair thinning'],['pimples','Persistent acne']];
+const tri=[['yes','Yes'],['no','No'],['unknown','Not sure']];
+const labels={URGENT:'Seek urgent care',REVIEW:'Clinical review recommended',NO_REPORTED_SIGNS:'No listed signs reported',INSUFFICIENT:'Assessment information incomplete',OUT_OF_RANGE:'Age-specific review',PREGNANCY_CONTEXT:'Pregnancy-related guidance',EXISTING_DIAGNOSIS:'Existing PCOS care',PROMPT_REVIEW:'Prompt clinical review'};
+const names={confirmed:'Profile confirmed',age:'Age',pregnancy:'Pregnancy possible',diagnosis:'Prior PCOS diagnosis',medication:'Hormonal medication',menarche:'Years since first period',cycle:'Cycle pattern',gap90:'Gap over 90 days',frequency:'Periods in past year',rapid:'Rapid hair changes',research:'Research inference',flags:'Safety flags',...Object.fromEntries(symptoms)};
+const displayValues={true:'Yes',false:'No',yes:'Yes',no:'No',unknown:'Not sure',null:'Not sure',regular:'Regular',irregular:'Irregular',eightplus:'8 or more',under8:'Fewer than 8',under3:'Less than 3 years',over3:'3 years or more',not_run:'Not performed',completed:'Completed',unavailable:'Unavailable',above:'Completed',below:'Completed',none:'None reported'};
+const displayValue=v=>v==null?'Not sure':displayValues[String(v)]??String(v);
+const displayLabel=k=>names[k]||({gap:'Gap over 90 days',height:'Height (cm)',weight:'Weight (kg)',bmi:'BMI'}[k])||k;
+function answerRows(s){return String(s||'').split(';').filter(x=>x.includes('=')).map(x=>{const i=x.indexOf('=');return [displayLabel(x.slice(0,i)),displayValue(x.slice(i+1))];});}
+function readable(s){return answerRows(s).map(([k,v])=>`${k}: ${v}`);}
+function download(r){
+ if(!window.confirm('This PDF contains sensitive health information. Download it?'))return;
+ const doc=new jsPDF({unit:'mm',format:'a4'}), left=18, width=174, bottom=273;
+ const ink=[54,43,54], plum=[108,67,101], muted=[105,94,105], pale=[247,239,246];
+ let y=0;
+ const clean=v=>String(v??'').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"');
+ function header(){doc.setFillColor(...plum);doc.rect(0,0,210,29,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(19);doc.text('FEMORA',left,13);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('PCOS assessment | Confidential health summary',left,21);y=39;}
+ function ensure(h){if(y+h>bottom){doc.addPage();header();}}
+ function text(value,{size=11,bold=false,color=ink,indent=0}={}){doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...color);const lines=doc.splitTextToSize(clean(value),width-indent);const step=size*.42+1.5;for(const line of lines){ensure(step);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...color);doc.text(line,left+indent,y);y+=step;}y+=2;}
+ function section(title){ensure(23);y+=4;doc.setFillColor(...pale);doc.roundedRect(left,y-5,width,10,2,2,'F');doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...plum);doc.text(title,left+4,y+1);y+=12;}
+ header();text('Assessment summary',{size:19,bold:true,color:plum});text(`Recorded: ${r.createdAt?clean(r.createdAt).replace('T',' ').slice(0,16):'Not available'}`,{size:10,color:muted});text(labels[r.level]||r.level||'Assessment',{size:15,bold:true,color:plum});
+ if(r.level==='URGENT')text('Seek emergency care now. Call 112 in India if needed.',{bold:true,color:[151,43,43]});
+ if(Array.isArray(r.findings)){section('What we noticed');r.findings.forEach((v,i)=>text(`${i+1}. ${v}`));section('Recommended next steps');(r.nextSteps||[]).forEach((v,i)=>text(`${i+1}. ${v}`));}else text('Historical summary only; original narrative was not retained.',{color:muted});
+ section('Reported information');
+ for(const [k,v] of answerRows(r.answers)){ensure(23);text(k,{size:10,bold:true,color:muted});text(v,{indent:3});doc.setDrawColor(230,220,229);doc.line(left,y-1,left+width,y-1);y+=2;}
+ section('Assessment limitations');text('Academic screening support, not a medical diagnosis. This assessment cannot confirm or exclude PCOS. Discuss persistent or concerning symptoms with a healthcare professional.');
+ const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setDrawColor(220,207,219);doc.line(left,282,192,282);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...muted);doc.text('Private health information | Femora',left,288);doc.text(`${i} / ${pages}`,192,288,{align:'right'});}
+ doc.save('femora-pcos-assessment.pdf');
 }
-
-function PcosChecker({ user, onBack, onToast, onProfileMissing, onFindDoctor }) {
-  const [step, setStep] = useState(0);
-  const [flags, setFlags] = useState([]);
-  const [flagsDone, setFlagsDone] = useState(false);
-  const [answers, setAnswers] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
-  const [past, setPast] = useState([]);
-
-  const userId = user?.userId;
-
-  const loadHistory = useCallback(() => {
-    if (!userId) return;
-    apiFetch(`${HISTORY_URL}?userId=${userId}`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => setPast(rows.filter((h) => h.category === "pcos").slice(0, 3)))
-      .catch(() => {});
-  }, [userId]);
-
-  useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
-
-  function toggleFlag(v) {
-    setFlagsDone(true);
-    setFlags((f) => (f.includes(v) ? f.filter((x) => x !== v) : [...f, v]));
-  }
-
-  const hasFlags = flags.length > 0;
-  const questionsDone = QUESTIONS.every((q) => answers[q.key] !== undefined);
-
-  async function submit() {
-    if (!user?.userId) {
-      setError("Please sign out and sign in again.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-
-    // A red flag is sent on its own: the backend returns "urgent" before using any other answer.
-    const body = hasFlags
-      ? { userId: user.userId, redFlags: flags }
-      : { userId: user.userId, redFlags: [], ...answers };
-
-    try {
-      const res = await apiFetch(PCOS_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (res.status === 404) onProfileMissing?.();
-      if (!res.ok) throw new Error(data.message || "Could not run the check.");
-
-      setResult(data);
-      loadHistory();
-    } catch (e) {
-      const msg = e instanceof TypeError ? "Check that the backend is running." : e.message;
-      setError(msg);
-      onToast?.({ tone: "error", title: "PCOS checker", message: msg });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function restart() {
-    setResult(null);
-    setStep(0);
-    setFlags([]);
-    setFlagsDone(false);
-    setAnswers({});
-    setError("");
-  }
-
-  const tone = result ? LEVELS[result.level] ?? LEVELS.LOWER : null;
-
-  return (
-    <div className="pcos-page">
-      <div className="pcos-wrap">
-        <button type="button" className="pcos-back" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> Back to dashboard
-        </button>
-
-        <header className="pcos-head">
-          <h1>PCOS checker</h1>
-          <p>Answer a few questions to see how closely your answers match the PCOS pattern. It is not a diagnosis.</p>
-        </header>
-
-        {result ? (
-          <section className={`pcos-card pcos-result ${tone.cls}`} role={result.level === "URGENT" ? "alert" : "status"}>
-            <p className="pcos-result-label">
-              {result.level === "URGENT" ? <Siren size={15} aria-hidden="true" /> : null}
-              {tone.short}
-            </p>
-            <h2>{result.title}</h2>
-            <p className="pcos-result-text">{result.message}</p>
-
-            {result.nextSteps?.length ? (
-              <ul className="pcos-steps">
-                {result.nextSteps.map((s) => (
-                  <li key={s}>
-                    <Check size={15} aria-hidden="true" />
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <UrgentActions level={result.level} onFindDoctor={onFindDoctor} />
-
-            <p className="pcos-note">{result.disclaimer}</p>
-
-            <div className="pcos-actions">
-              <button type="button" className="btn btn-ghost" onClick={restart}>
-                <RefreshCw size={15} aria-hidden="true" /> Check again
-              </button>
-              <button type="button" className="btn btn-primary" onClick={onBack}>
-                Back to dashboard
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section className="pcos-card">
-            <div className="pcos-progress" aria-label={`Step ${step + 1} of 2`}>
-              {["Your symptoms", "Safety check"].map((t, i) => (
-                <div key={t} className={`pcos-prog ${i < step ? "is-done" : ""} ${i === step ? "is-now" : ""}`}>
-                  <small>{t}</small>
-                </div>
-              ))}
-            </div>
-
-            {step === 1 ? (
-              <>
-                <h2>Last check: do any of these apply right now?</h2>
-                <p className="pcos-hint">Pick all that apply, or choose none.</p>
-
-                <div className="pcos-flags">
-                  {RED_FLAGS.map((f) => (
-                    <button
-                      key={f.v}
-                      type="button"
-                      className={flags.includes(f.v) ? "is-picked" : ""}
-                      aria-pressed={flags.includes(f.v)}
-                      onClick={() => toggleFlag(f.v)}
-                    >
-                      <span className="pcos-box" aria-hidden="true">
-                        {flags.includes(f.v) ? <Check size={13} /> : null}
-                      </span>
-                      {f.l}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={flagsDone && !hasFlags ? "is-picked" : ""}
-                    aria-pressed={flagsDone && !hasFlags}
-                    onClick={() => {
-                      setFlags([]);
-                      setFlagsDone(true);
-                    }}
-                  >
-                    <span className="pcos-box" aria-hidden="true">
-                      {flagsDone && !hasFlags ? <Check size={13} /> : null}
-                    </span>
-                    None of these
-                  </button>
-                </div>
-
-                {past.length ? (
-                  <div className="pcos-past">
-                    <p>Recent checks</p>
-                    <ul>
-                      {past.map((h) => (
-                        <li key={h.id}>
-                          <span>{fmt(h.createdAt)}</span>
-                          <strong>{(LEVELS[h.level] ?? LEVELS.LOWER).short}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <h2>Your symptoms</h2>
-                <p className="pcos-hint">Answer for the last few months. Your age, height and weight come from your profile.</p>
-
-                <div className="pcos-fields">
-                  {QUESTIONS.map((q) => (
-                    <div key={q.key} className="pcos-field">
-                      <span className="pcos-q">{q.label}</span>
-                      <div className="pcos-choice" role="group" aria-label={q.label}>
-                        {q.options.map((o) => (
-                          <button
-                            key={o.l}
-                            type="button"
-                            className={answers[q.key] === o.v ? "is-picked" : ""}
-                            aria-pressed={answers[q.key] === o.v}
-                            onClick={() => setAnswers((a) => ({ ...a, [q.key]: o.v }))}
-                          >
-                            {o.l}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {error ? (
-              <p className="pcos-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="pcos-actions">
-              <button type="button" className="btn btn-ghost" disabled={step === 0 || busy} onClick={() => setStep(0)}>
-                Back
-              </button>
-
-              {step === 0 ? (
-                <button type="button" className="btn btn-primary" disabled={!questionsDone} onClick={() => setStep(1)}>
-                  Next <ArrowRight size={15} aria-hidden="true" />
-                </button>
-              ) : (
-                <button type="button" className="btn btn-primary btn-shine" disabled={!flagsDone || busy} onClick={submit}>
-                  {busy ? "Checking..." : hasFlags ? "Get guidance" : "See my result"}
-                </button>
-              )}
-            </div>
-          </section>
-        )}
-
-        <p className="pcos-foot">Femora is an academic healthcare project. It does not provide a medical diagnosis.</p>
-      </div>
-    </div>
-  );
+export default function PcosChecker({user,onBack,onFindDoctor,onProfileMissing}){
+ const [stage,S]=useState('welcome'),[a,A]=useState({}),[selected,F]=useState([]),[profile,P]=useState(null),[dates,D]=useState([]),[load,L]=useState('loading'),[past,H]=useState([]),[result,R]=useState(null),[busy,B]=useState(false),[error,E]=useState('');
+ const set=(k,v)=>A(old=>({...old,[k]:v}));
+ async function get(url){const r=await apiFetch(url);if(!r.ok)throw Error('Could not load information');return r.json();}
+ function history(){get(`${base}/history?userId=${user.userId}`).then(x=>H(x.filter(h=>h.category==='pcos'))).catch(()=>H([]));}
+ useEffect(()=>{if(!user?.userId)return;let active=true;Promise.allSettled([get(`${API_BASE}/api/profile?userId=${user.userId}`),get(`${API_BASE}/api/cycle/history`)]).then(([p,d])=>{if(!active)return;P(p.status==='fulfilled'?p.value:null);D(d.status==='fulfilled'&&Array.isArray(d.value)?d.value:[]);L(p.status==='fulfilled'?'ready':'missing');});history();return()=>{active=false;};},[user?.userId]);
+ const follow=a.hairGrowth===true||a.hairLoss===true;
+ const stages=['welcome','safety','profile','cycle','symptoms',...(follow?['follow']:[]),'review'];
+ const titles={welcome:'Your health, understood',safety:'Safety first',profile:'About you',cycle:'Menstrual health',symptoms:'Hormonal and physical signs',follow:'A little more context',review:'Review your answers'};
+ const index=stages.indexOf(stage);
+ function question(k,label,options=tri){return <fieldset key={k}><legend>{label}</legend><div className="pv3-options">{options.map(([v,t])=><button type="button" key={String(v)} aria-pressed={a[k]===v} onClick={()=>set(k,v)}>{t}</button>)}</div></fieldset>;}
+ const valid=stage==='safety'?selected.length>0:stage==='profile'?['confirmed','pregnancy','diagnosis','medication','menarche'].every(k=>a[k]!==undefined):stage==='cycle'?['cycle','gap','frequency'].every(k=>a[k]!==undefined):stage==='symptoms'?symptoms.every(([k])=>a[k]!==undefined):stage==='follow'?a.rapid!==undefined:true;
+ async function submit(urgent=false){B(true);E('');try{const body=urgent?{flags:selected}:{...a,flags:['none'],rapid:follow?a.rapid:null};const res=await apiFetch(`${base}/pcos/v3`,{method:'POST',body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.message||'Assessment could not be saved');R(data);history();}catch(e){E(e.message);}finally{B(false);}}
+ function next(){if(stage==='safety'&&selected.some(x=>x!=='none'))return submit(true);if(stage==='review')return submit();S(stages[index+1]);E('');}
+ function reset(){R(null);A({});F([]);S('welcome');E('');}
+ const urgent=selected.some(x=>x!=='none');
+ return <main className="pv3"><button className="pv3-link" onClick={onBack}>← Dashboard</button><header><span>FEMORA / WOMEN'S HEALTH</span><h1>PCOS assessment</h1><p>Understand your reported symptoms and prepare for a clinical conversation.</p></header><div className="pv3-layout"><section className="pv3-card">
+ {result?<><span className="pv3-kicker">YOUR ASSESSMENT</span><h2>{labels[result.level]||'Assessment'}</h2>{result.level==='URGENT'&&<p role="alert" className="pv3-alert">Seek emergency care now. <a href="tel:112">Call 112 (India)</a>.</p>}<h3>What we noticed</h3><ul>{result.findings.map(x=><li key={x}>{x}</li>)}</ul><h3>Recommended next steps</h3><ul>{result.nextSteps.map(x=><li key={x}>{x}</li>)}</ul><p className="pv3-note">{result.research==='unavailable'?'Research model unavailable; symptom guidance remains available.':result.research==='completed'?'Research inference completed; it does not determine medical advice.':'Research inference not performed for this assessment.'}</p><p>{result.disclaimer} PCOS cannot be ruled out.</p><div className="pv3-actions"><button onClick={()=>download(result)}>Download PDF</button><button onClick={onFindDoctor}>Find a doctor</button><button onClick={reset}>Start again</button></div></>:<><div className="pv3-progress" role="progressbar" aria-valuenow={index+1} aria-valuemin={0} aria-valuemax={stages.length}><i style={{width:`${100*(index+1)/stages.length}%`}}/></div><span className="pv3-kicker">STEP {index+1} OF {stages.length}</span><h2>{titles[stage]}</h2>
+ {stage==='welcome'&&<><p>We ask about urgent symptoms first, then your profile, menstrual history and hormonal signs. Some answers lead to extra questions.</p><p className="pv3-note">This is academic screening support, not a diagnostic test. Your completed answers are saved to your account. You can answer Not sure.</p><p>If you have severe symptoms now, seek emergency care rather than waiting for this questionnaire.</p></>}
+ {stage==='safety'&&<><p>These symptoms can need immediate medical attention regardless of PCOS.</p>{[...flags,['none','None of these']].map(([v,t])=><label className="pv3-flag" key={v}><input type="checkbox" checked={selected.includes(v)} onChange={()=>F(old=>v==='none'?(old.includes(v)?[]:['none']):old.includes(v)?old.filter(x=>x!==v):[...old.filter(x=>x!=='none'),v])}/>{t}</label>)}{urgent&&<p className="pv3-alert" role="alert">Do not wait for a prediction. Seek emergency care now. <a href="tel:112">Call 112 (India)</a>.</p>}</>}
+ {stage==='profile'&&<><p className="pv3-note">Saved profile: {load==='loading'?'Loading…':profile?`Age ${profile.age??'unknown'} · Height ${profile.heightCm??'unknown'} cm · Weight ${profile.weightKg??'unknown'} kg`:'Unavailable'}</p>{question('confirmed','Are these saved measurements current?',[...(profile?[ [true,'Confirm'] ]:[]),[false,'Not current / not sure']])}<button className="pv3-link" onClick={onProfileMissing}>Update profile</button>{question('pregnancy','Are you pregnant or could you be pregnant?')}{question('diagnosis','Have you previously been diagnosed with PCOS?')}{question('medication','Are you using hormonal medication or contraception?')}{question('menarche','How long since your first period?',[['under3','Less than 3 years'],['over3','3 years or more'],['unknown','Not sure']])}</>}
+ {stage==='cycle'&&<><p className="pv3-note">Recorded period starts: {dates.slice(0,6).join(', ')||'No available dates'}. Missing logs do not mean missed periods. Confirm your actual pattern below.</p>{question('cycle','How would you describe your usual cycles?',[['regular','Regular'],['irregular','Irregular'],['unknown','Not sure']])}{question('gap','Have you had a gap of more than 90 days between periods?')}{question('frequency','How many periods in the past 12 months?',[['under8','Fewer than 8'],['eightplus','8 or more'],['unknown','Not sure']])}</>}
+ {stage==='symptoms'&&symptoms.map(([k,t])=>question(k,t,[[true,'Yes'],[false,'No'],[null,'Not sure']]))}
+ {stage==='follow'&&question('rapid','Did the excess hair growth or scalp hair loss develop rapidly?')}
+ {stage==='review'&&<><p>Review your answers before saving. Unknown information will not be treated as No.</p><dl>{Object.entries(a).filter(([k])=>k!=='rapid'||follow).map(([k,v])=><div key={k}><dt>{displayLabel(k)}</dt><dd>{displayValue(v)}</dd></div>)}</dl><p className="pv3-note">If urgent symptoms have developed, return to Safety first or seek emergency care now.</p></>}
+ {error&&<p role="alert" className="pv3-alert">{error}</p>}<div className="pv3-actions"><button disabled={index===0||busy} onClick={()=>S(stages[index-1])}>Back</button><button className="pv3-primary" disabled={!valid||busy} onClick={next}>{busy?'Saving…':stage==='review'?'Get assessment':stage==='safety'&&urgent?'Save urgent guidance':'Continue'}</button></div></>}
+ </section><aside className="pv3-card pv3-side"><h3>Recent assessments</h3><p>Latest saved checks from your account.</p>{past.length===0&&<p>No available history.</p>}{past.map(h=><details key={h.id}><summary>{h.createdAt?.slice(0,10)} · {labels[h.level]||h.level}</summary>{h.answers?.startsWith('v3;')?<><ul>{readable(h.answers).map((x,i)=><li key={i}>{x}</li>)}</ul><button onClick={()=>download(h)}>Download summary</button></>:<p>Legacy assessment: {h.answers||'No details saved'}</p>}</details>)}</aside></div></main>;
 }
-
-export default PcosChecker;

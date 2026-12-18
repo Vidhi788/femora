@@ -24,7 +24,7 @@ public class PcosCheckService {
 
     /**
      * What React sends. userId is needed because login does not issue tokens yet.
-     * Yes/no answers are Boolean (not boolean) so a missing answer simply means "no".
+     * Unknown answers remain unknown.
      */
 
     public record Request(
@@ -35,7 +35,8 @@ public class PcosCheckService {
             Boolean skinDarkening,
             Boolean hairLoss,
             Boolean pimples,
-            List<String> redFlags     // e.g. ["chest_pain"]
+            List<String> redFlags,
+            Boolean profileConfirmed
     ) {
     }
 
@@ -44,11 +45,10 @@ public class PcosCheckService {
     private static final int MAX_AGE = 48;
 
     // Score bands, chosen from the training results: at 0.30 the model catches ~82% of PCOS cases
-    private static final double POSSIBLE_FROM = 0.30;
-    private static final double HIGHER_FROM = 0.60;
+    private static final double RESEARCH_THRESHOLD = 0.20;
 
     private static final Set<String> RED_FLAGS =
-            Set.of("severe_bleeding", "chest_pain", "fainting", "severe_pelvic_pain");
+            Set.of("severe_bleeding", "chest_pain", "fainting", "severe_pelvic_pain", "trouble_breathing");
 
     private static final String DISCLAIMER = CheckResult.DISCLAIMER;
 
@@ -78,6 +78,15 @@ public class PcosCheckService {
             return finish(req.userId(), "URGENT", null, String.join(",", matchedFlags));
         }
 
+        if (!flags.equals(List.of("none"))) {
+            throw new CheckException(400, "Please explicitly complete the safety check.");
+        }
+        if (!Boolean.TRUE.equals(req.profileConfirmed()) || req.irregularCycle() == null
+                || req.weightGain() == null || req.hairGrowth() == null || req.skinDarkening() == null
+                || req.hairLoss() == null || req.pimples() == null) {
+            return finish(req.userId(), "INSUFFICIENT", null, "");
+        }
+
         // 2. Profile gives us age, height and weight
         UserProfile profile = profiles.findByUserId(req.userId())
                 .orElseThrow(() -> new CheckException(404,
@@ -91,7 +100,7 @@ public class PcosCheckService {
             throw new CheckException(400,
                     "Please add your age, height and weight to your profile first.");
         }
-        if (height < 100 || height > 220 || weight < 25 || weight > 200) {
+        if (!Double.isFinite(height) || !Double.isFinite(weight) || height < 100 || height > 220 || weight < 25 || weight > 200) {
             throw new CheckException(400,
                     "Your height or weight in your profile looks wrong. Please update it and try again.");
         }
@@ -126,17 +135,16 @@ public class PcosCheckService {
         payload.put("hair_loss", isYes(req.hairLoss()));
         payload.put("pimples", isYes(req.pimples()));
 
-        double score = ml.predict(payload);
-
-        // 5. Turn the score into a band
-        String level = score >= HIGHER_FROM ? "HIGHER"
-                : score >= POSSIBLE_FROM ? "POSSIBLE"
-                : "LOWER";
-
-        return finish(req.userId(), level, Math.round(score * 100) / 100.0, answers);
+        // Research inference never overrides symptom-based guidance.
+        Double score = null;
+        try { score = ml.predict(payload); }
+        catch (PcosMlClient.MlUnavailableException ignored) { }
+        String level = yes.isEmpty() ? "NO_REPORTED_SIGNS" : "REVIEW";
+        String audit = answers + "|pcos-lr-v3|research=" + (score == null ? "unavailable" : score >= RESEARCH_THRESHOLD ? "above" : "below");
+        return finish(req.userId(), level, null, audit);
     }
 
-    /** A missing (null) answer counts as "no". */
+    /** True answers only; missing answers are handled before inference. */
     private static boolean isYes(Boolean answer) {
         return Boolean.TRUE.equals(answer);
     }
@@ -167,36 +175,15 @@ public class PcosCheckService {
                             "Browse our articles for your life stage"),
                     DISCLAIMER, null);
 
-            case "HIGHER" -> new CheckResult(level,
-                    "Your answers closely match the PCOS pattern",
-                    "Several of your answers are commonly seen together in PCOS. This is not a diagnosis. "
-                            + "Only a doctor can confirm it, with an examination and tests. "
-                            + "It's a good idea to get checked.",
-                    List.of("Book a visit with a gynaecologist",
-                            "A doctor may suggest a pelvic ultrasound and blood tests "
-                                    + "(hormones, thyroid, blood sugar)",
-                            "Bring your cycle log from the tracker"),
-                    DISCLAIMER, score);
-
-            case "POSSIBLE" -> new CheckResult(level,
-                    "Some of your answers match the PCOS pattern",
-                    "A few of your answers are commonly seen in PCOS, but the picture isn't clear. "
-                            + "Many other things can cause the same signs, so this is not a conclusion "
-                            + "about you. A doctor can look into it properly.",
-                    List.of("Consider booking a visit with a gynaecologist",
-                            "A doctor may suggest a pelvic ultrasound and blood tests "
-                                    + "(hormones, thyroid, blood sugar)",
-                            "Keep logging your periods so you can show your cycle pattern"),
-                    DISCLAIMER, score);
-
-            default -> new CheckResult("LOWER",
-                    "Your answers don't strongly match the PCOS pattern",
-                    "Based on what you shared, your answers don't strongly match the pattern often seen "
-                            + "in PCOS. This doesn't rule it out, because only a doctor can check for it "
-                            + "properly. If your symptoms continue or worry you, it's worth a visit.",
-                    List.of("Keep logging your periods in the cycle tracker",
-                            "See a doctor if your cycles stay irregular or your symptoms continue"),
-                    DISCLAIMER, score);
+            case "INSUFFICIENT" -> new CheckResult(level, "More information needed",
+                    "Unknown answers or unconfirmed measurements prevent research inference. PCOS cannot be ruled out.",
+                    List.of("Update your profile and answers if known", "Speak to a clinician about persistent or concerning symptoms"), DISCLAIMER, null);
+            case "REVIEW" -> new CheckResult(level, "Discuss your symptoms with a clinician",
+                    "Your reported symptoms may have several causes, including PCOS. This checker cannot diagnose or exclude PCOS.",
+                    List.of("Arrange a visit with a doctor or gynaecologist", "Bring your menstrual cycle history and symptom notes"), DISCLAIMER, null);
+            default -> new CheckResult(level, "No listed symptoms reported",
+                    "This does not exclude PCOS or other conditions. Seek medical advice if you have concerns or symptoms change.",
+                    List.of("Keep track of your cycle", "Discuss any concerns with a clinician"), DISCLAIMER, null);
         };
     }
 }

@@ -36,14 +36,14 @@ public class PcosMlClient {
         // HTTP/1.1 explicitly
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(Duration.ofSeconds(4))
                 .build();
 
         JdkClientHttpRequestFactory factory =
                 new JdkClientHttpRequestFactory(http);
 
-        // Wait up to 70 seconds for ML response
-        factory.setReadTimeout(Duration.ofSeconds(70));
+        // Wait up to 8 seconds for ML response
+        factory.setReadTimeout(Duration.ofSeconds(8));
 
         this.client = RestClient.builder()
                 .baseUrl(baseUrl)
@@ -66,7 +66,10 @@ public class PcosMlClient {
 
             Object score = (body == null) ? null : body.get("pcos_probability");
 
-            if (!(score instanceof Number)) {
+            if (!(score instanceof Number n) || !Double.isFinite(n.doubleValue())
+                    || n.doubleValue() < 0 || n.doubleValue() > 1
+                    || !"pcos-lr-v3".equals(body.get("model_version"))
+                    || !Boolean.TRUE.equals(body.get("age_in_training_range"))) {
                 throw new MlUnavailableException(
                         "Unexpected reply from the PCOS service", null);
             }
