@@ -25,3 +25,6 @@ def health():
 
 app.include_router(general_router, prefix="/general", tags=["general"])
 app.include_router(pcos_router, prefix="/pcos", tags=["pcos"])
+
+from women_research.router import router as women_research_router
+app.include_router(women_research_router, prefix="/women-research", tags=["women-research"])
