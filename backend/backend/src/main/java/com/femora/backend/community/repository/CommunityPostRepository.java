@@ -8,8 +8,8 @@ import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 
 public interface CommunityPostRepository extends JpaRepository<CommunityPost, Long> {
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select p from CommunityPost p where p.id = :id")
+    // TiDB resolves Hibernate's FOR UPDATE OF <alias> as a table name.
+    @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM community_posts WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<CommunityPost> lockById(@org.springframework.data.repository.query.Param("id") Long id);
     Page<CommunityPost> findByStatusOrderByCreatedAtDescIdDesc(ModerationStatus status, Pageable pageable);
     Page<CommunityPost> findByCategoryAndStatusOrderByCreatedAtDescIdDesc(CommunityCategory category, ModerationStatus status, Pageable pageable);

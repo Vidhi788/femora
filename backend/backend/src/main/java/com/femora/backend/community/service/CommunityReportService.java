@@ -74,7 +74,13 @@ public class CommunityReportService {
         CommunityReport r=reports.findById(id).orElseThrow(()->error(HttpStatus.NOT_FOUND,"Report not found"));
         CommunityComment c=r.getCommentId()==null?null:comment(r.getCommentId());
         CommunityPost p=lockPost(c==null?r.getPostId():c.getPostId());
-        em.refresh(r,LockModeType.PESSIMISTIC_WRITE);if(c!=null)em.refresh(c);
+        // Keep post-before-report lock order and avoid FOR UPDATE OF <alias> on TiDB.
+        if (em.createNativeQuery("SELECT id FROM community_reports WHERE id = ?1 FOR UPDATE")
+                .setParameter(1, id).getResultList().isEmpty()) {
+            throw error(HttpStatus.NOT_FOUND, "Report not found");
+        }
+        em.refresh(r);
+        if(c!=null)em.refresh(c);
         if(r.getStatus()!=ReportStatus.PENDING && r.getStatus()!=ReportStatus.UNDER_REVIEW)throw error(HttpStatus.CONFLICT,"Report already closed");
         if(moderator.equals(r.getUserId()))throw error(HttpStatus.FORBIDDEN,"Cannot review your own report");
         if(!isAdmin && moderator.equals(c==null?p.getUserId():c.getUserId()))throw error(HttpStatus.FORBIDDEN,"Cannot review your own content");
