@@ -1,20 +1,515 @@
-.pv3{max-width:1160px;margin:auto;padding:32px 24px 64px;color:#392b38;font-family:inherit}.pv3 header{margin:24px 0 32px}.pv3 header span,.pv3-kicker{font-size:12px;letter-spacing:.14em;color:#946b86;font-weight:700}.pv3 h1{font-size:clamp(32px,5vw,54px);margin:8px 0;font-family:Georgia,serif}.pv3 h2{font-family:Georgia,serif;font-size:30px;margin:14px 0}.pv3 h3{margin:20px 0 10px}.pv3 p,.pv3 li{line-height:1.65}.pv3-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px;align-items:start}.pv3-card{background:#fffaf7;border:1px solid #eadce2;border-radius:24px;padding:28px;box-shadow:0 12px 40px #54344b0a}.pv3-progress{height:7px;background:#eadfe7;border-radius:8px;overflow:hidden;margin-bottom:20px}.pv3-progress i{display:block;height:100%;background:#a67c9e;transition:width .25s}.pv3 fieldset{border:0;padding:0;margin:22px 0;min-width:0}.pv3 legend{font-weight:650;margin-bottom:10px}.pv3-options,.pv3-actions{display:flex;gap:10px;flex-wrap:wrap}.pv3 button{font:inherit;cursor:pointer;border:1px solid #d8c2d1;background:#fff;color:#563c52;padding:11px 16px;border-radius:12px}.pv3 button[aria-pressed=true],.pv3 button.pv3-primary{background:#805778;color:white;border-color:#805778}.pv3 button:disabled{opacity:.45;cursor:not-allowed}.pv3 button:focus-visible,.pv3 input:focus-visible{outline:3px solid #b48bab;outline-offset:3px}.pv3 button.pv3-link{background:transparent;border:0;padding:6px 0;text-decoration:underline}.pv3-flag{display:flex;gap:12px;align-items:center;padding:15px;margin:10px 0;border:1px solid #e8d5cd;border-radius:14px;background:#fff3eb}.pv3-flag input{accent-color:#805778;width:18px;height:18px}.pv3-note{background:#f0e8f4;padding:14px;border-radius:12px}.pv3-alert{background:#fce8e5;color:#8b2525;padding:14px;border-radius:12px}.pv3-actions{margin-top:28px;justify-content:space-between}.pv3 details{border-top:1px solid #e5d6df;padding:14px 0}.pv3 summary{cursor:pointer}.pv3 dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eadce2;padding:8px 0}.pv3 dd{margin:0}.pv3-side{font-size:14px}.pv3-side h3{margin-top:0}@media(max-width:760px){.pv3-layout{grid-template-columns:1fr}.pv3{padding:18px 12px}.pv3-card{padding:20px}}
+.pv3 {
+  max-width: 1160px;
+  margin: auto;
+  padding: 32px 24px 64px;
+  color: #392b38;
+  font-family: inherit;
+}
+.pv3 header {
+  margin: 24px 0 32px;
+}
+.pv3 header span,
+.pv3-kicker {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #946b86;
+  font-weight: 700;
+}
+.pv3 h1 {
+  font-size: clamp(32px, 5vw, 54px);
+  margin: 8px 0;
+  font-family: Georgia, serif;
+}
+.pv3 h2 {
+  font-family: Georgia, serif;
+  font-size: 30px;
+  margin: 14px 0;
+}
+.pv3 h3 {
+  margin: 20px 0 10px;
+}
+.pv3 p,
+.pv3 li {
+  line-height: 1.65;
+}
+.pv3-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pv3-card {
+  background: #fffaf7;
+  border: 1px solid #eadce2;
+  border-radius: 24px;
+  padding: 28px;
+  box-shadow: 0 12px 40px #54344b0a;
+}
+.pv3-progress {
+  height: 7px;
+  background: #eadfe7;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.pv3-progress i {
+  display: block;
+  height: 100%;
+  background: #a67c9e;
+  transition: width 0.25s;
+}
+.pv3 fieldset {
+  border: 0;
+  padding: 0;
+  margin: 22px 0;
+  min-width: 0;
+}
+.pv3 legend {
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.pv3-options,
+.pv3-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pv3 button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #d8c2d1;
+  background: #fff;
+  color: #563c52;
+  padding: 11px 16px;
+  border-radius: 12px;
+}
+.pv3 button[aria-pressed="true"],
+.pv3 button.pv3-primary {
+  background: #805778;
+  color: white;
+  border-color: #805778;
+}
+.pv3 button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pv3 button:focus-visible,
+.pv3 input:focus-visible {
+  outline: 3px solid #b48bab;
+  outline-offset: 3px;
+}
+.pv3 button.pv3-link {
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  text-decoration: underline;
+}
+.pv3-flag {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 15px;
+  margin: 10px 0;
+  border: 1px solid #e8d5cd;
+  border-radius: 14px;
+  background: #fff3eb;
+}
+.pv3-flag input {
+  accent-color: #805778;
+  width: 18px;
+  height: 18px;
+}
+.pv3-note {
+  background: #f0e8f4;
+  padding: 14px;
+  border-radius: 12px;
+}
+.pv3-alert {
+  background: #fce8e5;
+  color: #8b2525;
+  padding: 14px;
+  border-radius: 12px;
+}
+.pv3-actions {
+  margin-top: 28px;
+  justify-content: space-between;
+}
+.pv3 details {
+  border-top: 1px solid #e5d6df;
+  padding: 14px 0;
+}
+.pv3 summary {
+  cursor: pointer;
+}
+.pv3 dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #eadce2;
+  padding: 8px 0;
+}
+.pv3 dd {
+  margin: 0;
+}
+.pv3-side {
+  font-size: 14px;
+}
+.pv3-side h3 {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .pv3-layout {
+    grid-template-columns: 1fr;
+  }
+  .pv3 {
+    padding: 18px 12px;
+  }
+  .pv3-card {
+    padding: 20px;
+  }
+}
 
 /* Scoped theme overrides: match Femora's html[data-theme] switch. */
-html[data-theme="dark"] .pv3{color:#f1e5e2}
-html[data-theme="dark"] .pv3 :is(h1,h2,h3,legend,dt,dd,summary){color:#fff5f0}
-html[data-theme="dark"] .pv3 :is(p,li){color:#ddcdd2}
-html[data-theme="dark"] .pv3-card{background:#251e28;border-color:#52404f;box-shadow:0 12px 36px #0003}
-html[data-theme="dark"] .pv3 header span,html[data-theme="dark"] .pv3 .pv3-kicker{color:#d8b3cf}
-html[data-theme="dark"] .pv3 .pv3-progress{background:#52404f}
-html[data-theme="dark"] .pv3 .pv3-progress i{background:#d1a1c7}
-html[data-theme="dark"] .pv3 button{background:#302631;color:#f1e5e2;border-color:#695367}
-html[data-theme="dark"] .pv3 button[aria-pressed=true],html[data-theme="dark"] .pv3 button.pv3-primary{background:#d5a8cb;color:#281d28;border-color:#d5a8cb}
-html[data-theme="dark"] .pv3 button.pv3-link{background:transparent;color:#e5b9dc}
-html[data-theme="dark"] .pv3-flag{background:#302631;border-color:#52404f;color:#f1e5e2}
-html[data-theme="dark"] .pv3-flag input{accent-color:#d5a8cb}
-html[data-theme="dark"] .pv3 .pv3-note{background:#382b40;color:#f0dff4}
-html[data-theme="dark"] .pv3 .pv3-alert{background:#402724;color:#ffd0c7}
-html[data-theme="dark"] .pv3 .pv3-alert a{color:#ffd0c7}
-html[data-theme="dark"] .pv3 :is(details,dl div){border-color:#52404f}
-.pv3 dd{text-align:right;overflow-wrap:anywhere}.pv3 dt{min-width:0}.pv3-side summary{line-height:1.5;overflow-wrap:anywhere}
+html[data-theme="dark"] .pv3 {
+  color: #f1e5e2;
+}
+html[data-theme="dark"] .pv3 :is(h1, h2, h3, legend, dt, dd, summary) {
+  color: #fff5f0;
+}
+html[data-theme="dark"] .pv3 :is(p, li) {
+  color: #ddcdd2;
+}
+html[data-theme="dark"] .pv3-card {
+  background: #251e28;
+  border-color: #52404f;
+  box-shadow: 0 12px 36px #0003;
+}
+html[data-theme="dark"] .pv3 header span,
+html[data-theme="dark"] .pv3 .pv3-kicker {
+  color: #d8b3cf;
+}
+html[data-theme="dark"] .pv3 .pv3-progress {
+  background: #52404f;
+}
+html[data-theme="dark"] .pv3 .pv3-progress i {
+  background: #d1a1c7;
+}
+html[data-theme="dark"] .pv3 button {
+  background: #302631;
+  color: #f1e5e2;
+  border-color: #695367;
+}
+html[data-theme="dark"] .pv3 button[aria-pressed="true"],
+html[data-theme="dark"] .pv3 button.pv3-primary {
+  background: #d5a8cb;
+  color: #281d28;
+  border-color: #d5a8cb;
+}
+html[data-theme="dark"] .pv3 button.pv3-link {
+  background: transparent;
+  color: #e5b9dc;
+}
+html[data-theme="dark"] .pv3-flag {
+  background: #302631;
+  border-color: #52404f;
+  color: #f1e5e2;
+}
+html[data-theme="dark"] .pv3-flag input {
+  accent-color: #d5a8cb;
+}
+html[data-theme="dark"] .pv3 .pv3-note {
+  background: #382b40;
+  color: #f0dff4;
+}
+html[data-theme="dark"] .pv3 .pv3-alert {
+  background: #402724;
+  color: #ffd0c7;
+}
+html[data-theme="dark"] .pv3 .pv3-alert a {
+  color: #ffd0c7;
+}
+html[data-theme="dark"] .pv3 :is(details, dl div) {
+  border-color: #52404f;
+}
+.pv3 dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pv3 dt {
+  min-width: 0;
+}
+.pv3-side summary {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pv3 h2 {
+  scroll-margin-top: 5rem;
+  outline: none;
+}
+.pv3 header span,
+.pv3 .pv3-kicker {
+  color: #80506f;
+}
+.pv3 nav ol {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 22px;
+  margin: 0 0 22px;
+  border-bottom: 1px solid #a77c983d;
+}
+.pv3 nav li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pv3 nav li span {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #b985ad24;
+}
+.pv3 nav [aria-current] {
+  font-weight: 700;
+}
+.pv3 nav [aria-current] span {
+  color: white;
+  background: #805778;
+}
+.pv3 .pv3-note h3 {
+  margin-top: 0;
+}
+.pv3 .pv3-note ol {
+  padding-inline-start: 20px;
+}
+.pv3 li + li {
+  margin-top: 6px;
+}
+.pv3 nav li {
+  margin: 0;
+}
+.pv3 .pv3-note fieldset {
+  margin-bottom: 0;
+}
+.pv3 .pv3-note dl div {
+  border-color: #ab7d9d50;
+}
+.pv3 .pv3-note {
+  line-height: 1.6;
+}
+.pv3 dd {
+  font-weight: 600;
+}
+.pv3-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv3 summary {
+  font-weight: 600;
+  padding: 6px 0;
+}
+.pv3 legend {
+  line-height: 1.55;
+}
+.pv3 button:enabled:hover {
+  box-shadow: 0 0 0 2px #b48bab77;
+}
+.pv3-flag input {
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .pv3 nav {
+    display: none;
+  }
+  .pv3 button {
+    padding: 10px 12px;
+    min-height: 44px;
+  }
+  .pv3 h2 {
+    font-size: 25px;
+  }
+  .pv3 .pv3-options {
+    gap: 7px;
+  }
+  .pv3 .pv3-note {
+    font-size: 14px;
+  }
+  .pv3 dd {
+    max-width: 52%;
+  }
+}
+
+.pc-report {
+  --pc-accent: #98709c;
+  --pc-soft: #f4ebf2;
+  --pc-rule: #a774913f;
+  --pc-muted: #705869;
+  margin-top: 8px;
+  container-type: inline-size;
+}
+.pc-report[data-level="STRONG_MATCH"],
+.pc-report[data-level="URGENT"],
+.pc-report[data-level="PROMPT_REVIEW"] {
+  --pc-accent: #c14f6c;
+}
+.pc-report[data-level="SOME_MATCH"] {
+  --pc-accent: #cd8730;
+}
+.pc-report[data-level="FEW_MATCH"] {
+  --pc-accent: #438773;
+}
+html[data-theme="dark"] .pc-report {
+  --pc-soft: #382b3b;
+  --pc-muted: #d2bacc;
+  --pc-rule: #c7adca44;
+}
+.pc-banner {
+  border-radius: 16px;
+  padding: 18px 22px;
+  border-inline-start: 5px solid var(--pc-accent);
+  background: color-mix(in srgb, var(--pc-accent) 10%, transparent);
+}
+.pc-banner a {
+  color: inherit;
+}
+.pc-date {
+  font-size: 12px;
+  color: var(--pc-muted);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.pv3 .pc-banner h2 {
+  margin: 8px 0;
+  line-height: 1.17;
+  font-size: clamp(21px, 5cqi, 32px);
+}
+.pv3 .pc-report p {
+  margin: 4px 0;
+  line-height: 1.55;
+}
+.pv3 .pc-report h3 {
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0;
+  font-family: inherit;
+  font-size: 16px;
+}
+.pc-stats {
+  padding: 22px 0 14px;
+}
+.pv3 .pc-stats dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(114px, 1fr));
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.pv3 .pc-stats dl div {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  border: 1px solid var(--pc-rule);
+  border-radius: 12px;
+  padding: 12px 10px;
+}
+.pv3 .pc-stats dt,
+.pc-stats small {
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+.pv3 .pc-stats dd {
+  max-width: none;
+  text-align: left;
+  font:
+    700 18px/1.25 Georgia,
+    serif;
+}
+.pc-group {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 0;
+  border-top: 1px solid var(--pc-rule);
+}
+.pc-group svg {
+  flex: none;
+  color: var(--pc-muted);
+  margin-top: 2px;
+}
+.pv3 .pc-group p {
+  font-size: 14px;
+  color: var(--pc-muted);
+}
+.pc-plan {
+  padding: 18px;
+  background: var(--pc-soft);
+  border-radius: 16px;
+  margin: 8px 0 18px;
+}
+.pc-plan h3,
+.pc-buttons,
+.pc-buttons button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pc-plan ol {
+  margin: 12px 0 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+.pv3 .pc-plan li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  counter-increment: step;
+}
+.pc-plan li::before {
+  content: counter(step);
+  background: #805778;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 22px;
+  flex: 0 0 22px;
+}
+.pv3 .pc-plan li + li {
+  margin-top: 12px;
+}
+.pv3 .pc-limit {
+  font-size: 13px;
+  color: var(--pc-muted);
+}
+.pc-buttons {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.pc-buttons .pv3-link {
+  margin-inline-start: auto;
+}
+@container (max-width:440px) {
+  .pc-buttons button {
+    width: 100%;
+    justify-content: center;
+  }
+  .pc-banner,
+  .pc-plan {
+    padding: 14px;
+  }
+  .pv3 .pc-stats dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pv3 .pc-report dd {
+    max-width: 55%;
+  }
+  .pv3 .pc-stats dl dd {
+    max-width: none;
+  }
+}

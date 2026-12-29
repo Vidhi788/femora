@@ -1,730 +1,604 @@
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  RefreshCw,
-  Search,
-  Siren,
-  X,
-} from "lucide-react";
-
-import "../styles/pcos.css";
-import "../styles/general.css";
-
-import { apiFetch } from "../api/http.js";
-import UrgentActions from "../components/UrgentActions.jsx";
-
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8080";
-
-const SYMPTOMS_URL =
-  `${API_BASE}/api/symptom-check/general/symptoms`;
-
-const CHECK_URL =
-  `${API_BASE}/api/symptom-check/general`;
-
-const HISTORY_URL =
-  `${API_BASE}/api/symptom-check/history`;
-
-// Values must match RED_FLAGS in GeneralCheckService.java.
-const RED_FLAGS = [
-  { v: "chest_pain", l: "Chest pain" },
-  { v: "trouble_breathing", l: "Trouble breathing" },
-  { v: "fainting", l: "Fainting or feeling about to faint" },
-  { v: "severe_bleeding", l: "Very heavy bleeding" },
-  {
-    v: "sudden_weakness",
-    l: "Sudden weakness on one side, or trouble speaking",
-  },
-  { v: "confusion", l: "Sudden confusion" },
+import { useState, useEffect } from "react";
+import DiaryReview from "../components/DiaryReview.jsx";
+import { jsPDF } from "jspdf";
+import { apiFetch, API_BASE } from "../api/http.js";
+import "../styles/pcosV3.css";
+import "../styles/womensHealth.css";
+const base = API_BASE + "/api/symptom-check";
+const safety = [
+  ["chest", "Chest pain or difficulty breathing now?"],
+  ["faint", "Fainting or feeling about to faint?"],
+  ["severePain", "Sudden or severe pelvic or abdominal pain?"],
+  ["severeBleeding", "Very heavy bleeding, such as soaking a pad every hour?"],
+  ["pregnancyPain", "Possible pregnancy with pelvic pain or bleeding?"],
+  ["selfHarm", "Thoughts of harming yourself or feeling unsafe now?"],
 ];
-
-// Values must match GeneralCheckService.java.
-const LEVELS = {
-  URGENT: {
-    cls: "is-urgent",
-    short: "Urgent",
-  },
-  CLOSE_MATCH: {
-    cls: "is-high",
-    short: "Closest match",
-  },
-  POSSIBLE: {
-    cls: "is-mid",
-    short: "Possible match",
-  },
-  UNCLEAR: {
-    cls: "is-neutral",
-    short: "Unclear",
-  },
+const configs = {
+  endometriosis: [
+    "Endometriosis",
+    [
+      ["heavy", "Heavy menstrual bleeding?"],
+      ["periodPain", "Painful periods?"],
+      ["sexPain", "Pain during sex, if applicable?"],
+      ["pelvic", "Pelvic pain?"],
+      ["irregular", "Irregular or missed periods?"],
+      ["abdominal", "Abdominal pain or pressure?"],
+      ["back", "Back pain?"],
+      ["bowel", "Painful bowel movements?"],
+      ["fatigue", "Persistent fatigue?"],
+      ["urine", "Painful urination?"],
+      [
+        "cyclic",
+        "Do pelvic, bowel or bladder symptoms worsen around your period?",
+      ],
+      ["impact", "Do symptoms interfere with daily activities?"],
+      ["persistent", "Have pelvic symptoms persisted or kept coming back?"],
+      [
+        "family",
+        "Has a parent, sibling or child been diagnosed with endometriosis?",
+      ],
+    ],
+  ],
+  period_pain: [
+    "Period Pain",
+    [
+      ["periodPain", "Pain during periods?"],
+      ["impact", "Do symptoms interfere with daily activities?"],
+      ["worsening", "Is pain new or getting worse?"],
+      ["heavy", "Heavy menstrual bleeding?"],
+      ["nausea", "Nausea or vomiting with periods?"],
+      ["fatigue", "Fatigue with periods?"],
+      ["headache", "Headache with periods?"],
+      ["between", "Does pelvic pain also occur between periods?"],
+      [
+        "prolonged",
+        "Does pain continue beyond the first few days of bleeding?",
+      ],
+    ],
+  ],
+  pms: [
+    "PMS",
+    [
+      ["before", "Do symptoms appear before your period?"],
+      ["relief", "Do they improve after your period begins?"],
+      ["mood", "Mood changes or irritability?"],
+      ["physical", "Bloating, breast tenderness or other physical symptoms?"],
+      [
+        "repeated",
+        "Did this pattern occur in at least two consecutive cycles?",
+      ],
+      [
+        "clearDays",
+        "Do you get days free of these symptoms after your period?",
+      ],
+      ["impact", "Do symptoms interfere with daily activities?"],
+    ],
+  ],
+  menopause: [
+    "Menopause",
+    [
+      ["noPeriods", "Have you gone 12 consecutive months without a period?"],
+      [
+        "hormones",
+        "Hormonal medication, contraception or surgery affecting periods?",
+      ],
+      ["hot", "Hot flashes or night sweats?"],
+      ["changing", "Changes in your menstrual pattern?"],
+      ["postBleeding", "Bleeding after 12 months without periods?"],
+      ["sleep", "Has your sleep become disrupted?"],
+      ["dryness", "Have you noticed vaginal dryness or discomfort?"],
+      ["impact", "Do symptoms interfere with daily activities?"],
+    ],
+  ],
 };
-
-function fmt(iso) {
-  if (!iso) return "Date unavailable";
-
-  const date = new Date(iso);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Date unavailable";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
-
-function GeneralChecker({
-  user,
-  onBack,
-  onToast,
-  onFindDoctor,
-}) {
-  const [all, setAll] = useState([]);
-  const [loadError, setLoadError] = useState("");
-  const [tries, setTries] = useState(0);
-
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState([]);
-
-  const [step, setStep] = useState(0);
-
-  const [flags, setFlags] = useState([]);
-  const [flagsDone, setFlagsDone] = useState(false);
-
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const [result, setResult] = useState(null);
-  const [past, setPast] = useState([]);
-
-  const userId = user?.userId;
-
-  // Load symptoms from Spring Boot / ML service.
-  useEffect(() => {
-    let cancelled = false;
-
-    apiFetch(SYMPTOMS_URL)
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(
-            "The symptom list could not be loaded. Please try again."
-          );
-        }
-
-        return res.json();
-      })
-      .then((list) => {
-        if (cancelled) return;
-
-        setAll(Array.isArray(list) ? list : []);
-        setLoadError("");
-      })
-      .catch((err) => {
-        if (cancelled) return;
-
-        setLoadError(
-          err instanceof TypeError
-            ? "Check that the backend is running."
-            : err.message
-        );
-      });
-
-    return () => {
-      cancelled = true;
+const descriptions = {
+  endometriosis:
+    "Endometriosis occurs when tissue similar to the uterine lining grows outside the uterus. It can cause pelvic pain and painful periods.",
+  period_pain:
+    "Dysmenorrhea means menstrual cramps before or during a period. Explore how pain affects your daily life.",
+  pms: "Premenstrual syndrome involves physical and emotional symptoms before a period that usually improve after it begins.",
+  menopause:
+    "Menopause marks 12 consecutive months without a period when there is no other cause. Explore menstrual changes and related symptoms.",
+};
+const pretty = (v) =>
+  ({ yes: "Yes", no: "No", unknown: "Not sure / not applicable" })[v] || v;
+const pregnancy = ["pregnancy", "Are you pregnant or could you be pregnant?"];
+const labels = Object.fromEntries([
+  ...safety,
+  pregnancy,
+  ...Object.values(configs).flatMap((v) => v[1]),
+]);
+const title = (k) => configs[k?.replace("wh_", "")]?.[0] || "Assessment";
+const level = (l) =>
+  ({
+    URGENT: "Get medical help now",
+    INSUFFICIENT: "We need more safety information",
+    PROMPT_REVIEW: "See a doctor soon",
+    REVIEW: "Keep track of your symptoms",
+    MONITOR: "Self-care and monitoring",
+  })[l] || l;
+const rawRows = (s) =>
+  String(s || "")
+    .split(";")
+    .filter((v) => v.includes("="))
+    .map((v) => v.split("="));
+const rows = (s) =>
+  rawRows(s).filter(([k]) => !["profileAge", "profileName"].includes(k));
+function savedPerson(r) {
+  if (r.person) return r.person;
+  const m = Object.fromEntries(rawRows(r.answers));
+  if (!m.profileName) return null;
+  try {
+    const b = m.profileName.replace(/-/g, "+").replace(/_/g, "/");
+    return {
+      name: new TextDecoder().decode(
+        Uint8Array.from(atob(b), (c) => c.charCodeAt(0)),
+      ),
+      age: m.profileAge === "unknown" ? null : Number(m.profileAge),
     };
-  }, [tries]);
-
-  // Load recent general symptom checks.
-  const loadHistory = useCallback(() => {
-    if (!userId) return;
-
-    apiFetch(
-      `${HISTORY_URL}?userId=${encodeURIComponent(userId)}`
-    )
-      .then((res) => (res.ok ? res.json() : []))
+  } catch {
+    return null;
+  }
+}
+const warnings = {
+  endometriosis:
+    "Get medical help now for sudden severe pelvic pain, fainting, very heavy bleeding or possible pregnancy with pain or bleeding.",
+  period_pain:
+    "Get medical help now for sudden severe pain, fainting or very heavy bleeding. See a doctor if cramps worsen or disrupt your routine.",
+  pms: "Get immediate help if you feel unable to keep yourself safe. Speak with a doctor if mood changes persist or affect your daily life.",
+  menopause:
+    "Get urgent help for very heavy bleeding, severe pain or fainting. Any bleeding after menopause should be checked, even if light.",
+};
+const warning = (r) =>
+  warnings[r.category?.replace("wh_", "")] ||
+  "Get medical help now if you have severe or sudden symptoms.";
+const carePlan = (r) => [...new Set(r.nextSteps || [])].slice(1);
+function pdf(r, person) {
+  if (!confirm("Download your private health report?")) return;
+  const d = new jsPDF({ unit: "mm", format: "a4" });
+  let y = 0;
+  const plum = [112, 72, 103],
+    ink = [48, 38, 47];
+  const clean = (v) =>
+    String(v ?? "Not provided")
+      .replace(/[–—]/g, "-")
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"');
+  function header() {
+    d.setFillColor(...plum);
+    d.rect(0, 0, 210, 27, "F");
+    d.setTextColor(255, 255, 255);
+    d.setFont("helvetica", "bold");
+    d.setFontSize(21);
+    d.text("femora.", 18, 13);
+    d.setFontSize(9);
+    d.text("PRIVATE & CONFIDENTIAL", 192, 13, { align: "right" });
+    d.setFont("helvetica", "normal");
+    d.text("WOMEN'S HEALTH ASSESSMENT", 18, 21);
+    y = 36;
+  }
+  function ensure(h) {
+    if (y + h > 273) {
+      d.addPage();
+      header();
+    }
+  }
+  function text(v, size = 11, bold = false, color = ink) {
+    d.setFont("helvetica", bold ? "bold" : "normal");
+    d.setFontSize(size);
+    const lines = d.splitTextToSize(clean(v), 174);
+    for (const l of lines) {
+      ensure(6);
+      d.setFont("helvetica", bold ? "bold" : "normal");
+      d.setFontSize(size);
+      d.setTextColor(...color);
+      d.text(l, 18, y);
+      y += size >= 16 ? 8 : 5.5;
+    }
+    y += 3;
+  }
+  function section(v) {
+    ensure(22);
+    d.setFillColor(247, 240, 245);
+    d.roundedRect(16, y - 5, 178, 10, 2, 2, "F");
+    text(v, 12, true, plum);
+    y += 3;
+  }
+  header();
+  text(title(r.category) + " assessment", 19, true, plum);
+  section("01 / Personal information");
+  text("Name: " + (person?.name || "Not provided"));
+  text(
+    "Age: " +
+      (person?.age != null
+        ? typeof person.age === "number"
+          ? person.age + " years"
+          : person.age
+        : "Not provided"),
+  );
+  text("Assessment date: " + (r.createdAt?.slice(0, 10) || "Not provided"));
+  text("Assessment ID: " + (r.id ?? "Not provided"));
+  if (!savedPerson(r))
+    text("Personal details were not saved with this older assessment.", 9);
+  if (r.findings) {
+    section("02 / Your assessment");
+    text(r.heading || level(r.level), 15, true);
+    text(r.meaning || "");
+    text(level(r.level), 12, true, plum);
+    if (r.nextSteps?.[0]) text(r.nextSteps[0]);
+    section("03 / Understanding your symptoms");
+    for (const f of r.findings) text(f);
+    if (carePlan(r).length) {
+      section("04 / Your care plan");
+      carePlan(r).forEach((v, i) => text(i + 1 + ". " + v));
+    }
+    section((carePlan(r).length ? "05" : "04") + " / When to get help");
+    text(warning(r));
+  } else {
+    text("Historical summary only. Original guidance was not saved.", 11, true);
+    text(level(r.level));
+  }
+  section("Reported answers");
+  for (const [k, v] of rows(r.answers)) {
+    text((labels[k] || k) + " - " + pretty(v), 10);
+    d.setDrawColor(232, 222, 229);
+    d.line(18, y - 2, 192, y - 2);
+  }
+  text("This report cannot confirm or rule out a medical condition.", 9);
+  const n = d.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    d.setPage(i);
+    d.setDrawColor(222, 210, 219);
+    d.line(18, 281, 192, 281);
+    d.setFont("helvetica", "normal");
+    d.setFontSize(9);
+    d.setTextColor(...plum);
+    d.text("Femora | Private health information", 18, 287);
+    d.text("Page " + i + " of " + n, 192, 287, { align: "right" });
+  }
+  d.save(
+    "Femora-" +
+      (r.category || "health") +
+      "-" +
+      (r.createdAt?.slice(0, 10) || "report") +
+      ".pdf",
+  );
+}
+async function get(url) {
+  const res = await apiFetch(url);
+  if (!res.ok) throw Error("Request failed");
+  return res.json();
+}
+export default function GeneralChecker({ user, onBack, onFindDoctor }) {
+  const [kind, K] = useState(null),
+    [a, A] = useState({}),
+    [i, I] = useState(0),
+    [result, R] = useState(null),
+    [busy, B] = useState(false),
+    [err, E] = useState(""),
+    [past, H] = useState([]),
+    [profile, P] = useState(null),
+    [cycle, D] = useState(null),
+    [confirmed, C] = useState(null);
+  async function history() {
+    try {
+      H(
+        (await get(base + "/history?userId=" + user.userId)).filter((x) =>
+          x.category.startsWith("wh_"),
+        ),
+      );
+    } catch {
+      E("Could not load assessment history.");
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    get(base + "/history?userId=" + user.userId)
       .then((rows) => {
-        if (!Array.isArray(rows)) {
-          setPast([]);
-          return;
-        }
-
-        setPast(
-          rows
-            .filter((h) => h.category === "general")
-            .slice(0, 3)
-        );
+        if (active) H(rows.filter((x) => x.category.startsWith("wh_")));
+      })
+      .catch(() => {
+        if (active) E("Could not load assessment history.");
+      });
+    get(API_BASE + "/api/profile?userId=" + user.userId)
+      .then((v) => {
+        if (active) P(v);
       })
       .catch(() => {});
-  }, [userId]);
-
-  useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
-
-  // Map symptom names to display labels.
-  const labels = useMemo(
-    () =>
-      Object.fromEntries(
-        all.map((symptom) => [
-          symptom.name,
-          symptom.label,
-        ])
-      ),
-    [all]
-  );
-
-  // Search symptoms.
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-
-    return all.filter((symptom) =>
-      symptom.label.toLowerCase().includes(q)
-    );
-  }, [all, query]);
-
-  // Toggle selected symptoms.
-  function toggleSymptom(name) {
-    setSelected((current) =>
-      current.includes(name)
-        ? current.filter((item) => item !== name)
-        : [...current, name]
-    );
+    get(API_BASE + "/api/cycle/summary")
+      .then((v) => {
+        if (active) D(v);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user.userId]);
+  const core = kind ? configs[kind][1] : [];
+  const sections = kind
+    ? [
+        ["Safety screening", safety],
+        [
+          "Your symptoms",
+          [pregnancy, ...core.slice(0, Math.ceil(core.length / 2))],
+        ],
+        ["Additional details", core.slice(Math.ceil(core.length / 2))],
+      ]
+    : [];
+  const questions = sections.flatMap((s) => s[1]);
+  const section = sections[i];
+  function start(k) {
+    K(k);
+    A({});
+    I(0);
+    R(null);
+    C(null);
+    E("");
   }
-
-  // Toggle emergency red flags.
-  function toggleFlag(value) {
-    setFlagsDone(true);
-
-    setFlags((current) => {
-      const updated = current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value];
-
-      return updated;
-    });
-  }
-
-  // Choose "None of these".
-  function chooseNone() {
-    setFlags([]);
-    setFlagsDone(true);
-  }
-
-  const hasFlags = flags.length > 0;
-  const noneSelected = flagsDone && !hasFlags;
-
-  // Submit symptom check.
-  async function submit() {
-    if (!userId) {
-      setError("Please sign out and sign in again.");
-      return;
-    }
-
-    if (!flagsDone) {
-      setError("Please complete the safety check.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-
+  async function submit(answers) {
+    B(true);
+    E("");
     try {
-      const res = await apiFetch(CHECK_URL, {
+      const res = await apiFetch(base + "/women", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify({
-          userId,
-          symptoms: selected,
-          redFlags: flags,
+          condition: kind,
+          answers,
+          confirmedAge: confirmed,
         }),
       });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        if (res.status === 400) {
-          setStep(0);
-        }
-
-        throw new Error(
-          data.message || "Could not run the check."
-        );
-      }
-
-      setResult(data);
-      loadHistory();
-    } catch (err) {
-      const message =
-        err instanceof TypeError
-          ? "Check that the backend is running."
-          : err.message;
-
-      setError(message);
-
-      onToast?.({
-        tone: "error",
-        title: "Symptom checker",
-        message,
-      });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.message || "Assessment failed");
+      R(data);
+      history();
+    } catch (e) {
+      E(e.message);
     } finally {
-      setBusy(false);
+      B(false);
     }
   }
-
-  // Start a new symptom check.
-  function restart() {
-    setResult(null);
-    setStep(0);
-
-    setSelected([]);
-    setQuery("");
-
-    setFlags([]);
-    setFlagsDone(false);
-
-    setError("");
+  function next() {
+    if (i === 0 && safety.some(([k]) => a[k] !== "no")) {
+      submit(a);
+      return;
+    }
+    I(i + 1);
   }
-
-  const tone = result
-    ? LEVELS[result.level] ?? LEVELS.UNCLEAR
-    : null;
-
+  function answer(k, v) {
+    const updated = { ...a, [k]: v };
+    A(updated);
+    if (i === 0 && v === "yes") submit(updated);
+  }
   return (
-    <div className="pcos-page">
-      <div className="pcos-wrap">
-
-        {/* Back navigation */}
-        <button
-          type="button"
-          className="pcos-back"
-          onClick={onBack}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to dashboard
-        </button>
-
-        {/* Header */}
-        <header className="pcos-head">
-          <h1>Symptom checker</h1>
-
-          <p>
-            Pick the symptoms you have and see which conditions
-            to talk to a doctor about. It is not a diagnosis.
-          </p>
-        </header>
-
-        {/* Result screen */}
-        {result ? (
-          <section
-            className={`pcos-card pcos-result ${tone.cls}`}
-            role={
-              result.level === "URGENT"
-                ? "alert"
-                : "status"
-            }
-          >
-            <p className="pcos-result-label">
-              {result.level === "URGENT" ? (
-                <Siren
-                  size={15}
-                  aria-hidden="true"
-                />
-              ) : null}
-
-              {tone.short}
-            </p>
-
-            <h2>{result.title}</h2>
-
-            <p className="pcos-result-text">
-              {result.message}
-            </p>
-
-            {/* Next steps */}
-            {result.nextSteps?.length ? (
-              <ul className="pcos-steps">
-                {result.nextSteps.map((item) => (
-                  <li key={item}>
-                    <Check
-                      size={15}
-                      aria-hidden="true"
-                    />
-
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {/* Doctor / urgent actions */}
-            <UrgentActions
-              level={result.level}
-              onFindDoctor={onFindDoctor}
-            />
-
-            <p className="pcos-note">
-              {result.disclaimer}
-            </p>
-
-            <div className="pcos-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={restart}
-              >
-                <RefreshCw
-                  size={15}
-                  aria-hidden="true"
-                />
-
-                Check again
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onBack}
-              >
-                Back to dashboard
-              </button>
-            </div>
-          </section>
-        ) : (
-
-          /* Symptom selection / safety check */
-          <section className="pcos-card">
-
-            {/* Progress indicator */}
-            <div
-              className="pcos-progress"
-              aria-label={`Step ${step + 1} of 2`}
+    <main className="pv3 wh">
+      <button onClick={kind ? () => start(null) : onBack}>Back</button>
+      <header>
+        <span>FEMORA / WOMEN'S HEALTH</span>
+        <h1>{kind ? title(kind) : "Understand your body."}</h1>
+        <p>
+          {kind
+            ? descriptions[kind]
+            : "Supportive guidance for every stage of womanhood. Not a medical diagnosis."}
+        </p>
+      </header>
+      {err && (
+        <p role="alert" className="pv3-alert">
+          {err}
+        </p>
+      )}
+      {!kind ? (
+        <div className="wh-grid">
+          {Object.entries(configs).map(([k, [n]]) => (
+            <button
+              key={k}
+              className="pv3-card wh-tile"
+              onClick={() => start(k)}
             >
-              {["Your symptoms", "Safety check"].map(
-                (title, index) => (
-                  <div
-                    key={title}
-                    className={`pcos-prog ${
-                      index < step ? "is-done" : ""
-                    } ${
-                      index === step ? "is-now" : ""
-                    }`}
-                  >
-                    <small>{title}</small>
+              <h2>{n}</h2>
+              <p>{descriptions[k]}</p>
+              <span>Start assessment →</span>
+            </button>
+          ))}
+        </div>
+      ) : result ? (
+        <section className="wh-result" aria-live="polite">
+          <div className="wh-hero">
+            <span className="pv3-kicker">YOUR PERSONALIZED ASSESSMENT</span>
+            <h2>{result.heading || level(result.level)}</h2>
+            <p>{result.meaning}</p>
+          </div>
+          <div className="pv3-card wh-care">
+            <span className="pv3-kicker">RECOMMENDED NEXT STEP</span>
+            <h3>{level(result.level)}</h3>
+            <p>{result.nextSteps[0]}</p>
+          </div>
+          <section className="pv3-card">
+            <h3>Understanding your symptoms</h3>
+            {result.findings.map((x, j) => (
+              <p className="wh-finding" key={j}>
+                {x}
+              </p>
+            ))}
+            <details>
+              <summary>View your reported answers</summary>
+              <dl>
+                {rows(result.answers).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{labels[k] || k}</dt>
+                    <dd>{pretty(v)}</dd>
                   </div>
-                )
+                ))}
+              </dl>
+            </details>
+          </section>
+          {carePlan(result).length > 0 && (
+            <section className="pv3-card">
+              <h3>What you can do</h3>
+              <ol className="wh-plan">
+                {carePlan(result).map((x, j) => (
+                  <li key={j}>{x}</li>
+                ))}
+              </ol>
+            </section>
+          )}
+          <section className="pv3-card">
+            <h3>When to seek help sooner</h3>
+            <p>{warning(result)}</p>
+          </section>
+          <p className="pv3-note">
+            This guidance is based on your reported answers. It cannot confirm
+            or exclude a medical condition.
+          </p>
+          <div className="pv3-options">
+            <button onClick={() => pdf(result, result.person)}>
+              Download report
+            </button>
+            <button onClick={onFindDoctor}>Find a doctor</button>
+            <button onClick={() => start(null)}>All assessments</button>
+          </div>
+        </section>
+      ) : (
+        <section className="pv3-card">
+          <div className="pv3-progress">
+            <i style={{ width: (100 * i) / sections.length + "%" }} />
+          </div>
+          {section ? (
+            <>
+              <span className="pv3-kicker">
+                Section {i + 1} of {sections.length}
+              </span>
+              <h2>{section[0]}</h2>
+              {i === 0 && (
+                <p>
+                  Check these warning signs before continuing. If any apply,
+                  seek emergency care now.
+                </p>
               )}
-            </div>
-
-            {/* Step 1: Symptoms */}
-            {step === 0 ? (
-              <>
-                <h2>What symptoms do you have?</h2>
-
-                <p className="pcos-hint">
-                  Pick at least 2 that you have now.
-                  The more you add, the more useful the result.
-                </p>
-
-                {/* Loading error */}
-                {loadError ? (
-                  <div
-                    className="pcos-error"
-                    role="alert"
-                  >
-                    {loadError}{" "}
-
-                    <button
-                      type="button"
-                      className="gen-retry"
-                      onClick={() =>
-                        setTries((count) => count + 1)
-                      }
-                    >
-                      Try again
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Search */}
-                    <div className="pcos-input gen-search">
-                      <Search
-                        size={16}
-                        aria-hidden="true"
-                      />
-
-                      <input
-                        type="search"
-                        placeholder="Search symptoms, e.g. cough"
-                        aria-label="Search symptoms"
-                        value={query}
-                        onChange={(event) =>
-                          setQuery(event.target.value)
-                        }
-                      />
-                    </div>
-
-                    {/* Selected symptoms */}
-                    {selected.length > 0 ? (
-                      <div
-                        className="gen-chips"
-                        aria-label="Selected symptoms"
-                      >
-                        {selected.map((name) => (
-                          <button
-                            key={name}
-                            type="button"
-                            className="gen-chip"
-                            onClick={() =>
-                              toggleSymptom(name)
-                            }
-                          >
-                            {labels[name] ?? name}
-
-                            <X
-                              size={13}
-                              aria-hidden="true"
-                            />
-
-                            <span className="gen-sr">
-                              Remove
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {/* Symptoms list */}
-                    <div className="pcos-flags gen-list">
-                      {!all.length ? (
-                        <p className="pcos-hint">
-                          Loading symptoms...
-                        </p>
-                      ) : null}
-
-                      {all.length > 0 && !shown.length ? (
-                        <p className="pcos-hint">
-                          No symptoms match "{query}".
-                        </p>
-                      ) : null}
-
-                      {shown.map((symptom) => {
-                        const isSelected =
-                          selected.includes(symptom.name);
-
-                        return (
-                          <button
-                            key={symptom.name}
-                            type="button"
-                            className={
-                              isSelected
-                                ? "is-picked"
-                                : ""
-                            }
-                            aria-pressed={isSelected}
-                            onClick={() =>
-                              toggleSymptom(symptom.name)
-                            }
-                          >
-                            <span
-                              className="pcos-box"
-                              aria-hidden="true"
-                            >
-                              {isSelected ? (
-                                <Check size={13} />
-                              ) : null}
-                            </span>
-
-                            {symptom.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <p className="gen-count">
-                      {selected.length} selected
+              {i === 1 && <DiaryReview kind={kind} cycle={cycle} />}
+              {i === 1 && (
+                <div className="pv3-note">
+                  <h3>Confirm your details</h3>
+                  {cycle?.lastPeriodDate && (
+                    <p>
+                      Last recorded start · {cycle.lastPeriodDate} ·{" "}
+                      {cycle.dialMode === "PAUSED"
+                        ? "Predictions paused"
+                        : cycle.pattern}
+                      .{" "}
+                      {cycle.lastPeriodStale
+                        ? "Check for missing entries in your tracker."
+                        : ""}
                     </p>
-                  </>
-                )}
-              </>
-
-            ) : (
-
-              /* Step 2: Safety check */
-              <>
-                <h2>
-                  Last check: do any of these apply right now?
-                </h2>
-
-                <p className="pcos-hint">
-                  Pick all that apply, or choose none.
-                </p>
-
-                <div className="pcos-flags">
-
-                  {/* Red flags */}
-                  {RED_FLAGS.map((flag) => {
-                    const isSelected =
-                      flags.includes(flag.v);
-
-                    return (
-                      <button
-                        key={flag.v}
-                        type="button"
-                        className={
-                          isSelected
-                            ? "is-picked"
-                            : ""
-                        }
-                        aria-pressed={isSelected}
-                        onClick={() =>
-                          toggleFlag(flag.v)
-                        }
-                      >
-                        <span
-                          className="pcos-box"
-                          aria-hidden="true"
-                        >
-                          {isSelected ? (
-                            <Check size={13} />
-                          ) : null}
-                        </span>
-
-                        {flag.l}
-                      </button>
-                    );
-                  })}
-
-                  {/* None of these */}
+                  )}
+                  <p>
+                    Name: {user.name || "Not provided"} · Age:{" "}
+                    {profile?.age ?? "Unavailable"}
+                  </p>
+                  <p>
+                    If your age is incorrect or missing, return to your profile
+                    and update it before continuing.
+                  </p>
                   <button
                     type="button"
-                    className={
-                      noneSelected
-                        ? "is-picked"
-                        : ""
+                    disabled={
+                      !Number.isInteger(profile?.age) ||
+                      profile.age < 1 ||
+                      profile.age > 120
                     }
-                    aria-pressed={noneSelected}
-                    onClick={chooseNone}
+                    aria-pressed={confirmed === profile?.age}
+                    onClick={() => C(profile.age)}
                   >
-                    <span
-                      className="pcos-box"
-                      aria-hidden="true"
-                    >
-                      {noneSelected ? (
-                        <Check size={13} />
-                      ) : null}
-                    </span>
-
-                    None of these
+                    {confirmed !== null ? "Age confirmed" : "Confirm my age"}
                   </button>
                 </div>
-
-                {/* Recent checks */}
-                {past.length > 0 ? (
-                  <div className="pcos-past">
-                    <p>Recent checks</p>
-
-                    <ul>
-                      {past.map((history, index) => (
-                        <li
-                          key={
-                            history.id ??
-                            `${history.createdAt}-${index}`
-                          }
-                        >
-                          <span>
-                            {fmt(history.createdAt)}
-                          </span>
-
-                          <strong>
-                            {
-                              (
-                                LEVELS[history.level] ??
-                                LEVELS.UNCLEAR
-                              ).short
-                            }
-                          </strong>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </>
-            )}
-
-            {/* Error message */}
-            {error ? (
-              <p
-                className="pcos-error"
-                role="alert"
-              >
-                {error}
-              </p>
-            ) : null}
-
-            {/* Navigation buttons */}
-            <div className="pcos-actions">
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={step === 0 || busy}
-                onClick={() => {
-                  setError("");
-                  setStep(0);
-                }}
-              >
-                Back
-              </button>
-
-              {step === 0 ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={selected.length < 2}
-                  onClick={() => {
-                    setError("");
-                    setStep(1);
-                  }}
-                >
-                  Next
-
-                  <ArrowRight
-                    size={15}
-                    aria-hidden="true"
-                  />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-shine"
-                  disabled={!flagsDone || busy}
-                  onClick={submit}
-                >
-                  {busy
-                    ? "Checking..."
-                    : hasFlags
-                      ? "Get guidance"
-                      : "See my result"}
-                </button>
               )}
-            </div>
-          </section>
-        )}
-
-        {/* Footer disclaimer */}
-        <p className="pcos-foot">
-          Femora is an academic healthcare project.
-          It does not provide a medical diagnosis.
-        </p>
-      </div>
-    </div>
+              {section[1].map(([k, l]) => (
+                <fieldset className="wh-question" key={k}>
+                  <legend>{l}</legend>
+                  <div className="pv3-options">
+                    {[
+                      ["yes", "Yes"],
+                      ["no", "No"],
+                      ["unknown", "Not sure / not applicable"],
+                    ].map(([v, label]) => (
+                      <button
+                        key={v}
+                        disabled={busy}
+                        aria-pressed={a[k] === v}
+                        onClick={() => answer(k, v)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+              <div className="pv3-actions">
+                <button disabled={!i || busy} onClick={() => I(i - 1)}>
+                  Previous
+                </button>
+                <button
+                  className="pv3-primary"
+                  disabled={
+                    busy ||
+                    (i === 1 && confirmed === null) ||
+                    section[1].some(([k]) => !a[k])
+                  }
+                  onClick={next}
+                >
+                  {busy ? "Saving…" : "Continue"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>Review your answers</h2>
+              <dl>
+                {questions.map(([k, l]) => (
+                  <div key={k}>
+                    <dt>{l}</dt>
+                    <dd>{pretty(a[k])}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>Submitting saves your answers to your account.</p>
+              <button disabled={busy} onClick={() => I(i - 1)}>
+                Previous
+              </button>{" "}
+              <button
+                className="pv3-primary"
+                disabled={busy}
+                onClick={() => submit(a)}
+              >
+                {busy ? "Saving…" : "Get guidance"}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      <section className="pv3-card wh-history">
+        <h2>Recent assessments</h2>
+        {!past.length && <p>No recent Women's Health assessments.</p>}
+        {past.map((x) => (
+          <details key={x.id}>
+            <summary>
+              {title(x.category)} · {level(x.level)} ·{" "}
+              {x.createdAt?.slice(0, 10)}
+            </summary>
+            <dl>
+              {rows(x.answers).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{labels[k] || k}</dt>
+                  <dd>{pretty(v)}</dd>
+                </div>
+              ))}
+            </dl>
+            <button onClick={() => pdf(x, savedPerson(x))}>
+              Download summary
+            </button>
+          </details>
+        ))}
+      </section>
+    </main>
   );
 }
-
-export default GeneralChecker;

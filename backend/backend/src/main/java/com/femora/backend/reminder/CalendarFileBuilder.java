@@ -69,7 +69,7 @@ public final class CalendarFileBuilder {
         line(out, "DTSTART:" + remindOn.format(DAY) + "T090000");
         line(out, "DTEND:" + remindOn.format(DAY) + "T091500");
         line(out, "SUMMARY:" + escape(title));
-        line(out, "DESCRIPTION:" + escape(description(period)));
+        line(out, "DESCRIPTION:" + escape(discreet ? "Open Femora for your latest update." : description(period)));
         line(out, "TRANSP:TRANSPARENT");
         line(out, "BEGIN:VALARM");
         line(out, "ACTION:DISPLAY");
@@ -82,8 +82,8 @@ public final class CalendarFileBuilder {
     private static void addExpectedDay(StringBuilder out, Long userId, String stamp,
                                        LocalDate period, boolean discreet) {
         String title = discreet
-                ? "Femora: expected day (estimate)"
-                : "Period expected today (estimate)";
+                ? "Femora: estimated window begins"
+                : "Estimated period window begins";
 
         line(out, "BEGIN:VEVENT");
         line(out, "UID:femora-period-" + userId + "-" + period.format(DAY) + "@femora");
@@ -91,13 +91,13 @@ public final class CalendarFileBuilder {
         line(out, "DTSTART;VALUE=DATE:" + period.format(DAY));
         line(out, "DTEND;VALUE=DATE:" + period.plusDays(1).format(DAY));
         line(out, "SUMMARY:" + escape(title));
-        line(out, "DESCRIPTION:" + escape(description(period)));
+        line(out, "DESCRIPTION:" + escape(discreet ? "Open Femora for your latest update." : description(period)));
         line(out, "TRANSP:TRANSPARENT");
         line(out, "END:VEVENT");
     }
 
     private static String description(LocalDate period) {
-        return "Your period is expected around " + period.format(NICE_DATE) + ". "
+        return "Your estimated window starts around " + period.format(NICE_DATE) + ". "
                 + "This is an estimate. Log your period in Femora to keep your predictions up to date.";
     }
 

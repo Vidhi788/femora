@@ -1,4 +1,8 @@
 target/
+config/
+.env*
+src/main/resources/application-local.properties
+src/test/
 .mvn/wrapper/*.jar
 *.log
 .idea/

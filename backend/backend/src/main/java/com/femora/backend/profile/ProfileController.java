@@ -58,36 +58,24 @@ public class ProfileController {
         Long me = UserIdGuard.currentUserId();
         if (me == null) return ResponseEntity.status(401).build();
         if (!me.equals(profile.getUserId())) return ResponseEntity.status(403).build();
-        if (profile.getUserId() == null ||
-                profile.getAge() == null ||
-                profile.getLastPeriodDate() == null) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(Map.of(
-                            "message",
-                            "userId, age and lastPeriodDate are required"
-                    ));
-        }
-
-        if (profile.getAverageCycleLength() == null) {
-            profile.setAverageCycleLength(28);
-        }
-
-        if (profile.getPeriodDuration() == null) {
-            profile.setPeriodDuration(5);
-        }
-
-        if (profile.getRegularCycles() == null) {
-            profile.setRegularCycles(true);
-        }
-
-        if (profile.getLastPeriodDate().isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) return ResponseEntity.badRequest().body(Map.of("message", "Period date cannot be in the future"));
+        String invalid = validate(profile);
+        if (invalid != null) return ResponseEntity.badRequest().body(Map.of("message", invalid));
         if (profileRepository.findByUserId(me).isPresent()) return ResponseEntity.status(409).body(Map.of("message", "Profile already exists"));
+        var dates = new java.util.ArrayList<LocalDate>();
+        if (profile.getLastPeriodDate() != null) dates.add(profile.getLastPeriodDate());
+        if (profile.previousStarts != null) {
+            for (var date : profile.previousStarts) {
+                if (dates.isEmpty() || date == null || !date.isBefore(dates.get(dates.size()-1)) || dates.size() >= 13)
+                    return ResponseEntity.badRequest().body(Map.of("message", "Enter up to 13 different starts, newest first."));
+                dates.add(date);
+            }
+        }
         UserProfile savedProfile =
                 profileRepository.save(profile);
-        if (!periodLogRepository.existsByUserIdAndStartDate(me, profile.getLastPeriodDate())) {
-            periodLogRepository.save(new PeriodLog(me, profile.getLastPeriodDate()));
+        for (var date : dates) {
+            var log = new PeriodLog(me, date);
+            log.consecutive = profile.consecutive;
+            periodLogRepository.save(log);
         }
 
         return ResponseEntity
@@ -109,6 +97,8 @@ public class ProfileController {
         if (me == null) return ResponseEntity.status(401).build();
         if (!me.equals(profile.getUserId())) return ResponseEntity.status(403).build();
         if (profile.getLastPeriodDate() != null && profile.getLastPeriodDate().isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) return ResponseEntity.badRequest().body(Map.of("message", "Period date cannot be in the future"));
+        String invalid = validate(profile);
+        if (invalid != null) return ResponseEntity.badRequest().body(Map.of("message", invalid));
         if (profile.getUserId() == null) {
             return ResponseEntity
                     .badRequest()
@@ -130,11 +120,21 @@ public class ProfileController {
 
         // Update the latest period date correctly
         if (profile.getLastPeriodDate() != null) {
-            applyLastPeriodEdit(
-                    existingProfile,
-                    profile.getLastPeriodDate()
-            );
+            var date = profile.getLastPeriodDate();
+            var logs = periodLogRepository.findByUserIdOrderByStartDateDesc(me);
+            var latest = logs.stream().filter(PeriodLog::isPeriod).findFirst().orElse(null);
+            if (logs.stream().anyMatch(l -> l != latest && (date.equals(l.getStartDate())
+                    || (l.isPeriod() && !date.isAfter(l.endDate == null ? l.getStartDate() : l.endDate))))
+                    || (latest != null && latest.endDate != null && date.isAfter(latest.endDate)))
+                return ResponseEntity.badRequest().body(Map.of("message","Check the previous start and end dates in History."));
+            if (latest == null) periodLogRepository.save(new PeriodLog(me,date));
+            else latest.setStartDate(date);
+            existingProfile.setLastPeriodDate(date);
         }
+        existingProfile.cycleMinDays = profile.cycleMinDays;
+        existingProfile.cycleMaxDays = profile.cycleMaxDays;
+        existingProfile.cycleContext = profile.cycleContext;
+        existingProfile.predictionPaused = profile.predictionPaused;
 
         existingProfile.setAverageCycleLength(
                 profile.getAverageCycleLength()
@@ -161,30 +161,19 @@ public class ProfileController {
         );
     }
 
-    // Helper method to update the latest period log
-    private void applyLastPeriodEdit(
-            UserProfile existing,
-            LocalDate newDate
-    ) {
-        LocalDate today = LocalDate.now();
-
-        PeriodLog latestLog = periodLogRepository
-                .findByUserIdOrderByStartDateDesc(existing.getUserId())
-                .stream()
-                .filter(l -> !l.getStartDate().isAfter(today))
-                .findFirst()
-                .orElse(null);
-
-        boolean logIsLatest = latestLog != null
-                && existing.getLastPeriodDate() != null
-                && !latestLog.getStartDate()
-                .isBefore(existing.getLastPeriodDate());
-
-        if (logIsLatest) {
-            latestLog.setStartDate(newDate);
-            periodLogRepository.save(latestLog);
-        } else {
-            existing.setLastPeriodDate(newDate);
-        }
+    private String validate(UserProfile p) {
+        if (p.getAge() == null || p.getAge() < 13 || p.getAge() > 100) return "Enter a valid age.";
+        if (p.getAverageCycleLength()!=null && (p.getAverageCycleLength()<1 || p.getAverageCycleLength()>365))
+            return "Enter 1 to 365 days or leave the interval blank.";
+        if (p.getPeriodDuration()!=null && (p.getPeriodDuration()<1 || p.getPeriodDuration()>100))
+            return "Check the bleeding duration.";
+        if ((p.cycleMinDays==null)!=(p.cycleMaxDays==null) || p.cycleMinDays!=null &&
+            (p.cycleMinDays<1 || p.cycleMaxDays>365 || p.cycleMinDays>p.cycleMaxDays))
+            return "Enter both ends of your range in order, from 1 to 365 days.";
+        if (p.cycleContext!=null && p.cycleContext.length()>255) return "Check your cycle context.";
+        if (p.getLastPeriodDate() != null && p.getLastPeriodDate().isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) return "Period date cannot be in the future.";
+        return null;
     }
+
+    // Helper method to update the latest period log
 }

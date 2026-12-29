@@ -48,6 +48,18 @@ public class ReminderSettings {
 
     @Column(nullable = false)
     private boolean enabled;
+    public String preferences = "UPCOMING";
+    public int daysBefore = 2;
+
+    boolean wants(String kind) {
+        var selected = java.util.Arrays.asList(preferences.split(","));
+        if (!selected.contains(kind)) return false;
+        return switch (kind) {
+            case "PRELIMINARY" -> selected.contains("UPCOMING") || selected.contains("WINDOW");
+            case "CALENDAR" -> selected.contains("UPCOMING");
+            default -> true;
+        };
+    }
 
     @Column(name = "consent_at")
     private LocalDateTime consentAt;

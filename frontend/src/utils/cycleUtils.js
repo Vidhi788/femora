@@ -23,30 +23,30 @@ export function buildPhases(
     },
     {
       name: "Follicular",
-      from: periodDuration + 1,
+      from: 1,
       to: ovulationDay - 1,
       color: "#E8B48E",
       title: "Preparing an egg",
       description:
-        "Your body prepares an egg for release. You may notice changes in energy.",
+        "This phase starts during your period and continues until ovulation. You may notice changes in energy.",
     },
     {
       name: "Ovulation",
       from: ovulationDay,
-      to: ovulationDay + 2,
+      to: ovulationDay,
       color: "#91BEB0",
       title: "Egg release",
       description:
-        "An ovary may release an egg around this time. The exact timing can vary.",
+        "Ovulation is the release of an egg. A calendar cannot confirm it. The exact timing can vary.",
     },
     {
       name: "Luteal",
-      from: ovulationDay + 3,
+      from: ovulationDay + 1,
       to: cycleLength,
       color: "#B28AA8",
       title: "Before your next period",
       description:
-        "Your body prepares for a possible pregnancy. You may experience PMS symptoms.",
+        "After ovulation, your body prepares for a possible pregnancy. You may experience PMS symptoms.",
     },
   ].map((phase) => ({
     ...phase,

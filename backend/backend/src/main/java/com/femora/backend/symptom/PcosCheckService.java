@@ -140,7 +140,7 @@ public class PcosCheckService {
         try { score = ml.predict(payload); }
         catch (PcosMlClient.MlUnavailableException ignored) { }
         String level = yes.isEmpty() ? "NO_REPORTED_SIGNS" : "REVIEW";
-        String audit = answers + "|pcos-lr-v3|research=" + (score == null ? "unavailable" : score >= RESEARCH_THRESHOLD ? "above" : "below");
+        String audit = answers + "|pcos-lr-v4-candidate|research=" + (score == null ? "unavailable" : score >= RESEARCH_THRESHOLD ? "above" : "below");
         return finish(req.userId(), level, null, audit);
     }
 

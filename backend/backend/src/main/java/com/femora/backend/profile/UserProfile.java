@@ -43,17 +43,22 @@ public class UserProfile {
 
     private Double weightKg;
 
-    @Column(nullable = false)
     private LocalDate lastPeriodDate;
 
-    @Column(nullable = false)
-    private Integer averageCycleLength = 28;
+    private Integer averageCycleLength;
 
-    @Column(nullable = false)
-    private Integer periodDuration = 5;
+    private Integer periodDuration;
 
-    @Column(nullable = false)
-    private Boolean regularCycles = true;
+    private Boolean regularCycles;
+
+    public Integer cycleMinDays;
+    public Integer cycleMaxDays;
+    public String cycleContext;
+    public boolean predictionPaused;
+    @Transient
+    public java.util.List<LocalDate> previousStarts;
+    @Transient
+    public boolean consecutive = true;
 
     public UserProfile() {
     }

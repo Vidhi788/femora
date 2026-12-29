@@ -2,13 +2,13 @@ package com.femora.backend.dashboard;
 
 import com.femora.backend.checkin.CheckInRepository;
 import com.femora.backend.checkin.WellnessCheckIn;
-import com.femora.backend.cycle.CycleRecord;
-import com.femora.backend.cycle.CycleRepository;
+import com.femora.backend.security.UserIdGuard;
+import com.femora.backend.cycle.CycleService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneId;
 import java.util.Map;
 
 @RestController
@@ -16,14 +16,14 @@ import java.util.Map;
 @CrossOrigin(origins = "http://localhost:5173" )
 public class DashboardController {
 
-    private final CycleRepository cycleRepository;
+    private final CycleService cycles;
     private final CheckInRepository checkInRepository;
 
     public DashboardController(
-            CycleRepository cycleRepository,
+            CycleService cycles,
             CheckInRepository checkInRepository
     ) {
-        this.cycleRepository = cycleRepository;
+        this.cycles = cycles;
         this.checkInRepository = checkInRepository;
     }
 
@@ -31,36 +31,13 @@ public class DashboardController {
     public ResponseEntity<?> getDashboardSummary(
             @RequestParam Long userId
     ) {
-        CycleRecord cycle = cycleRepository
-                .findTopByUserIdOrderByStartDateDesc(userId)
-                .orElse(null);
-
+        Long me=UserIdGuard.currentUserId();
+        if (me==null) return ResponseEntity.status(401).build();
+        if (!me.equals(userId)) return ResponseEntity.status(403).build();
+        var summary=cycles.summaryFor(me).orElse(null);
         WellnessCheckIn todayCheckIn = checkInRepository
-                .findByUserIdAndDate(userId, LocalDate.now())
+                .findByUserIdAndDate(me, LocalDate.now(ZoneId.of("Asia/Kolkata")))
                 .orElse(null);
-
-        int cycleLength = cycle == null
-                ? 28
-                : cycle.getCycleLength();
-
-        int cycleDay = 1;
-
-        if (cycle != null) {
-            long daysPassed = ChronoUnit.DAYS.between(
-                    cycle.getStartDate(),
-                    LocalDate.now()
-            );
-
-            cycleDay = (int) (daysPassed % cycleLength) + 1;
-        }
-
-        int nextPeriodInDays = cycle == null
-                ? 28
-                : Math.max(cycleLength - cycleDay, 0);
-
-        int fertileWindowInDays = Math.max(1, 16 - cycleDay);
-
-        String phase = calculatePhase(cycleDay);
 
         int hydrationCups = 0;
         double sleepHours = 0;
@@ -80,33 +57,15 @@ public class DashboardController {
             }
         }
 
-        Map<String, Object> response = Map.of(
-                "cycleDay", cycleDay,
-                "cycleLength", cycleLength,
-                "phase", phase,
-                "nextPeriodInDays", nextPeriodInDays,
-                "fertileWindowInDays", fertileWindowInDays,
-                "hydrationCups", hydrationCups,
-                "sleepHours", sleepHours,
-                "mood", mood
-        );
-
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("cycleDay",summary==null ? null : summary.cycleDay());
+        response.put("cycleLength",summary==null ? null : summary.cycleLength());
+        response.put("phase",summary==null ? "Unconfirmed" : summary.phase());
+        response.put("nextPeriodInDays",summary==null ? null : summary.daysToNextPeriod());
+        response.put("fertileWindowInDays",summary==null || summary.fertileStartDate()==null ? null : summary.daysToFertileWindow());
+        response.put("hydrationCups",hydrationCups);
+        response.put("sleepHours",sleepHours);
+        response.put("mood",mood);
         return ResponseEntity.ok(response);
-    }
-
-    private String calculatePhase(int cycleDay) {
-        if (cycleDay <= 5) {
-            return "Menstrual";
-        }
-
-        if (cycleDay <= 13) {
-            return "Follicular";
-        }
-
-        if (cycleDay <= 16) {
-            return "Ovulation";
-        }
-
-        return "Luteal";
     }
 }

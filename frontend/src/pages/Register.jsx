@@ -1,3 +1,5 @@
+import CycleFields from "../components/CycleFields.jsx";
+import { cycleProblem, cyclePayload } from "../utils/cycleForm.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -9,7 +11,6 @@ import {
   Ruler,
   Scale,
   ShieldCheck,
-  Sparkles,
   User,
 } from "lucide-react";
 
@@ -43,7 +44,7 @@ function passwordChecks(password) {
 }
 
 function todayIso() {
-  return new Date().toLocaleDateString("en-CA");
+  return new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});
 }
 
 // Calls the email verification endpoints (/request and /verify).
@@ -82,9 +83,9 @@ function Register({ onNavigate, onAuthenticated, initialEmail = "" }) {
     heightCm: "",
     weightKg: "",
     lastPeriodDate: "",
-    averageCycleLength: "28",
-    periodDuration: "5",
-    regularCycles: true,
+    averageCycleLength: "",
+    periodDuration: "",
+    regularCycles: "unknown",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -227,17 +228,12 @@ function Register({ onNavigate, onAuthenticated, initialEmail = "" }) {
     const age = Number(details.age);
     const height = Number(details.heightCm);
     const weight = Number(details.weightKg);
-    const cycle = Number(details.averageCycleLength);
-    const duration = Number(details.periodDuration);
-
     if (!details.age || age < 13 || age > 100) return "Enter an age between 13 and 100.";
     if (!details.heightCm || height < 50 || height > 250) return "Enter your height in cm (50 to 250).";
     if (!details.weightKg || weight < 20 || weight > 300) return "Enter your weight in kg (20 to 300).";
-    if (!details.lastPeriodDate) return "Choose the date your last period started.";
+
     if (details.lastPeriodDate > todayIso()) return "Your last period date cannot be in the future.";
-    if (!cycle || cycle < 20 || cycle > 45) return "Cycle length should be between 20 and 45 days.";
-    if (!duration || duration < 1 || duration > 10) return "Period length should be between 1 and 10 days.";
-    return "";
+    return cycleProblem(details);
   }
 
   // Step 2: create the account, save the profile with the JWT, then open the dashboard.
@@ -292,10 +288,11 @@ function Register({ onNavigate, onAuthenticated, initialEmail = "" }) {
           age: Number(details.age),
           heightCm: Number(details.heightCm),
           weightKg: Number(details.weightKg),
-          lastPeriodDate: details.lastPeriodDate,
-          averageCycleLength: Number(details.averageCycleLength),
-          periodDuration: Number(details.periodDuration),
-          regularCycles: details.regularCycles,
+          ...cyclePayload(details),
+          lastPeriodDate: details.lastPeriodDate || null,
+          averageCycleLength: details.averageCycleLength ? Number(details.averageCycleLength) : null,
+          periodDuration: details.periodDuration ? Number(details.periodDuration) : null,
+          regularCycles: details.regularCycles === "unknown" ? null : details.regularCycles === "yes",
         }),
       });
 
@@ -304,6 +301,7 @@ function Register({ onNavigate, onAuthenticated, initialEmail = "" }) {
         throw new Error(data.message || `Could not save your details (${response.status}).`);
       }
 
+      try { localStorage.setItem(`femora-setup-${userId}`, "welcome"); } catch { /* Settings remains available. */ }
       // 3. Only now open the dashboard, with the token included.
       onAuthenticated(
         { userId, name, email, token, remember: true },
@@ -578,61 +576,7 @@ function Register({ onNavigate, onAuthenticated, initialEmail = "" }) {
                   </div>
                 </div>
 
-                <div className="field">
-                  <label htmlFor="reg-last">When did your last period start?</label>
-                  <div className="input-wrap">
-                    <CalendarDays className="field-icon" size={18} aria-hidden="true" />
-                    <input
-                      id="reg-last"
-                      type="date"
-                      max={todayIso()}
-                      value={details.lastPeriodDate}
-                      onChange={changeDetails("lastPeriodDate")}
-                    />
-                  </div>
-                </div>
-
-                <div className="field-grid">
-                  <div className="field">
-                    <label htmlFor="reg-cycle">Cycle length (days)</label>
-                    <div className="input-wrap">
-                      <Sparkles className="field-icon" size={18} aria-hidden="true" />
-                      <input
-                        id="reg-cycle"
-                        type="number"
-                        min="20"
-                        max="45"
-                        value={details.averageCycleLength}
-                        onChange={changeDetails("averageCycleLength")}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="reg-duration">Period length (days)</label>
-                    <div className="input-wrap">
-                      <Sparkles className="field-icon" size={18} aria-hidden="true" />
-                      <input
-                        id="reg-duration"
-                        type="number"
-                        min="1"
-                        max="10"
-                        value={details.periodDuration}
-                        onChange={changeDetails("periodDuration")}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <label className="check-line" htmlFor="reg-regular">
-                  <input
-                    id="reg-regular"
-                    type="checkbox"
-                    checked={details.regularCycles}
-                    onChange={changeDetails("regularCycles")}
-                  />
-                  <span>My cycles are usually regular</span>
-                </label>
+                <CycleFields value={details} setValue={setDetails} today={todayIso()} register/>
               </>
             ) : null}
 

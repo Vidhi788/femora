@@ -12,10 +12,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StrictBool, ConfigDict
 
 BASE = Path(__file__).parent
-model = json.loads((BASE / "pcos_model_v3.json").read_text(encoding="utf-8"))
+model = json.loads((BASE / "pcos_candidate.json").read_text(encoding="utf-8"))
 FEATURES = model["features"]
 assert FEATURES == ["age", "bmi", "irregular_cycle", "weight_gain", "hair_growth", "skin_darkening", "hair_loss", "pimples"]
-assert model["model_version"] == "pcos-lr-v3" and model["classes"] == [0, 1]
+assert model["model_version"] == "pcos-lr-v4-candidate" and model["classes"] == [0, 1]
 assert all(len(model[k]) == 8 and all(math.isfinite(v) for v in model[k]) for k in ("mean", "scale", "coefficients"))
 assert all(v > 0 for v in model["scale"]) and math.isfinite(model["intercept"])
 
@@ -67,5 +67,5 @@ def predict(body: PcosInput):
         "pcos_probability": prob,
         "bmi": round(bmi, 1),
         "age_in_training_range": TRAIN_AGE_MIN <= body.age <= TRAIN_AGE_MAX,
-        "model_version": "pcos-lr-v3",
+        "model_version": "pcos-lr-v4-candidate",
     }

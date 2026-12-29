@@ -1,6 +1,9 @@
+import { cycleDisplay, afterWindow } from "../utils/cycleDisplay.js";
 import { useEffect, useState } from "react";
 import { apiFetch, API_BASE } from "../api/http.js";
-import PeriodHistory from "./PeriodHistory.jsx";
+import CycleTracker from "./CycleTracker.jsx";
+import { GapNotice, GapReview } from "../components/GapReview.jsx";
+import { gapAfterInsert, periodRows, possibleMissing } from "../utils/cyclePatterns.js";
 import WellnessInsights from "./WellnessInsights.jsx";
 import CommunityNotifications, { useNotificationCount } from "../components/CommunityNotifications.jsx";
 import Community from "./Community.jsx";
@@ -39,11 +42,7 @@ import {
 import BrandMark from "../components/BrandMark.jsx";
 import Breathe from "../components/Breathe.jsx";
 import CycleDial from "../components/CycleDial.jsx";
-
-import {
-  CYCLE_LENGTH,
-  phaseForDay,
-} from "../utils/cycleUtils.js";
+import CycleWelcome from "../components/CycleWelcome.jsx";
 import { buildJournalPdf, saveOrSharePdf } from "../utils/journalPdf.js";
 import { THEMES, getStoredTheme, setTheme } from "../theme.js";
 
@@ -96,8 +95,8 @@ const SEARCH_ITEMS = [
     type: "Feature",
   },
   {
-    label: "General symptom checker",
-    keywords: "fever headache fatigue general health",
+    label: "Women’s Health Checker",
+    keywords: "endometriosis period pain PMS menopause women health",
     type: "Feature",
   },
   {
@@ -159,15 +158,14 @@ const TIPS = {
   Menstrual:
     "Rest is part of the plan. Iron-rich food, a warm compress and a slow walk or gentle yoga can make these days easier.",
   Follicular:
-    "Energy often rises now. It is a good time for harder workouts, new plans and trying something unfamiliar.",
+    "Choose activity based on how you feel. Gentle or more vigorous exercise may suit you depending on your energy.",
   Ovulation:
-    "You may feel more social and energetic. Keep water close and pace your day if you start to tire.",
+    "Stay hydrated and choose activities that feel comfortable. Energy and symptoms vary from person to person.",
   Luteal:
     "Slow down where you can. Steady sleep, magnesium-rich snacks and less caffeine can soften mood dips.",
 };
 
 const SECTION_IDS = {
-  "Cycle tracker": "dash-cycle",
   "My profile": "dash-profile",
   "Symptom checker": "dash-symptoms",
   "Articles & yoga": "dash-articles",
@@ -217,7 +215,8 @@ const JOURNAL_SYMPTOMS = [
   "Back pain",
   "Nausea",
   "Cravings",
-  "Poor sleep",
+  "Poor sleep", "Irritability", "Breast tenderness", "Hot flashes", "Night sweats",
+  "Pelvic pain", "Bowel pain", "Bladder pain", "Daily activities affected", "Symptom-free",
 ];
 
 const PDF_RANGES = [
@@ -305,7 +304,7 @@ function journalSummary(entry) {
 }
 
 const START_ROWS = [
-  { name: "General", hint: "Fever, fatigue, headaches" },
+  { name: "Women’s Health", hint: "Endometriosis, Period Pain, PMS, Menopause" },
   { name: "PCOS", hint: "Irregular cycles, acne" },
   { name: "Back pain", hint: "Lower back, cramps" },
   { name: "Pregnancy", hint: "Missed period, worries" },
@@ -328,12 +327,7 @@ function formatToday() {
 }
 
 function todayIso() {
-  const date = new Date();
-  const offset = date.getTimezoneOffset();
-
-  return new Date(date.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
+  return new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});
 }
 
 function formatDate(iso) {
@@ -428,40 +422,40 @@ function Dashboard({
 
   const now = new Date();
   const ready = Boolean(summary);
-  const [notYetKey, setNotYetKey] = useState(null);
-  const periodKey = `${user?.userId}:${summary?.nextPeriodDate}:${todayIso()}`;
+  const [waitingBusy, setWaitingBusy] = useState(false);
+  const [waitingError, setWaitingError] = useState("");
   const due = ready && summary.lastPeriodStale;
 
-  const cycleDay = summary?.cycleDay ?? 1;
-  const cycleLen = summary?.cycleLength ?? CYCLE_LENGTH;
-  const periodDuration = summary?.periodDuration ?? 5;
-
-  const phase = {
-    name: summary?.phase ?? phaseForDay(cycleDay, cycleLen, periodDuration).name,
-  };
-
+  const cycleLen = summary?.cycleLength;
+  const display = ready ? cycleDisplay(summary) : null;
+  const showPhaseEstimate = summary?.phaseEstimateAvailable;
+  const phase = {name:summary?.phase};
   const days = summary?.daysToNextPeriod;
-
-  const periodText = !ready
-    ? "..."
-    : summary.lastPeriodStale
-    ? (days === 0 ? "Due today" : `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} late`)
-    : days === 0
-    ? "Today"
-    : days === 1
-    ? "Tomorrow"
-    : `In ${days} days`;
-
-  const fertileText = !ready
-    ? "..."
-    : summary.lastPeriodStale
-    ? "Prediction pending"
-    : summary.inFertileWindow
-    ? "Open now"
-    : `In ${summary.daysToFertileWindow} days`;
-
-  const initialHistory = ready && summary.recentPeriods?.length === 1;
-  const periodMessage = days === 0 ? "Your period is expected today." : `Your period is ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} later than expected.`;
+  const windowText = !summary?.windowStart ? (summary?.dialMode==="PAUSED" ? "Paused" : "No estimate yet") :
+    summary.windowStart===summary.windowEnd ? formatDate(summary.windowStart) :
+    new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric"}).formatRange(
+      new Date(summary.windowStart+"T00:00:00"),new Date(summary.windowEnd+"T00:00:00"));
+  const periodText = !ready ? "..." : summary.dialMode==="PAUSED" ? "Paused" :
+    due ? afterWindow(summary.daysBeyondWindow) :
+    summary.windowStart && summary.windowStart<=todayIso() ? (days===0 ? "Estimated today" : "Within window") :
+    days==null ? summary.windowStart ? "Window ahead" : "Tracking only" :
+    days===1 ? "Est. tomorrow" : `Est. in ${days} days`;
+  const periodMessage = periodText + (summary?.waitingToday
+    ? ". You checked in today." : ". Check for missing entries.");
+  const [entry,setEntry]=useState({});
+  const [confirmed,setConfirmed]=useState(false);
+  const [gapAnswer,setGapAnswer]=useState("");
+  const [reviewGap, setReviewGap] = useState(null);
+  const [addingGap, setAddingGap] = useState(null);
+  const gaps = periodRows(summary?.events).filter(row => row.incomplete);
+  const gapNotice = gaps.length ? (
+    <GapNotice gaps={gaps} paused={summary.predictionStatus === "REVIEW" && gaps[0].date === summary.lastPeriodDate}
+      onReview={row => { setLogError(""); setReviewGap(row); }}
+      onAdd={addMissingPeriod} />
+  ) : null;
+  const gapPrompt=possibleMissing(summary?.events,entry,logDate);
+  const closeStart = entry.bleedingType==="PERIOD" && summary?.events.some(e=>
+    e.id!==entry.id && e.bleedingType==="PERIOD" && Math.abs(Date.parse(e.startDate)-Date.parse(logDate))<21*86400000);
 
   const todayIndex = (now.getDay() + 6) % 7;
 
@@ -580,8 +574,10 @@ function Dashboard({
     }
 
     loadDashboard();
-
+    const loadedDay=todayIso();
+    const refresh=setInterval(()=>{if(todayIso()!==loadedDay) setTries(v=>v+1);},60000);
     return () => {
+      clearInterval(refresh);
       cancelled = true;
     };
   }, [tries, user?.userId, onProfileMissing]);
@@ -648,15 +644,73 @@ function Dashboard({
   // PERIOD LOGGING
   // --------------------------------------------------
 
-  function openLog() {
-    setLogDate(todayIso());
+  async function markWaiting() {
+    if (!due || waitingBusy || summary.waitingToday) return;
+    setWaitingBusy(true);
+    setWaitingError("");
+    try {
+      const response = await apiFetch(API_BASE + "/api/cycle/not-yet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lastPeriodDate: summary.lastPeriodDate, day: todayIso() }),
+      });
+      if (response.status === 409) {
+        setTries(value => value + 1);
+        setWaitingError("Your dates changed. Check the updated details and try again.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const updated = await response.json();
+      setSummary(current => current?.lastPeriodDate === updated.lastPeriodDate ? updated : current);
+    } catch {
+      setWaitingError("Your check-in could not be saved. Please try again.");
+    } finally {
+      setWaitingBusy(false);
+    }
+  }
+
+  function openLog() { editLog({startDate:todayIso(),bleedingType:"PERIOD",consecutive:true}); }
+
+  function addMissingPeriod(row) {
+    setReviewGap(null);
+    editLog({ startDate: "", bleedingType: "PERIOD", consecutive: true });
+    setAddingGap(row);
+  }
+
+  function editLog(item) {
+    setAddingGap(null);
+    setGapAnswer("");
+    setEntry(item);
+    setConfirmed(false);
+    setLogDate(item.startDate);
     setLogError("");
     setLogOpen(true);
   }
 
-  async function saveLog(event) {
+  async function saveLog(event,remove=false) {
     event.preventDefault();
+    if (remove && !window.confirm("Remove this entry and recalculate your history?")) return;
+    if (addingGap && (logDate >= addingGap.date || (addingGap.previous && logDate <= addingGap.previous))) {
+      setLogError("Choose a date inside the gap shown above.");
+      return;
+    }
+    if (!remove && gapPrompt && !gapAnswer) {setLogError("Please check whether a period is missing.");return;}
+    if (!remove && closeStart && !confirmed) {setLogError("Confirm a separate period or choose another bleeding type.");return;}
 
+    await persistLog({
+      startDate: logDate, id: entry.id, remove, bleedingType: entry.bleedingType,
+      endDate: entry.bleedingType === "PERIOD" ? entry.endDate || null : null,
+      consecutive: gapPrompt ? gapAnswer === "long" : entry.consecutive,
+    });
+  }
+
+  function confirmGap() {
+    const { id, startDate, endDate, bleedingType } = reviewGap.event;
+    return persistLog({ id, startDate, endDate, bleedingType, consecutive: true }, true);
+  }
+
+  async function persistLog(payload, resolving = false) {
+    if (logBusy) return;
     if (!user?.userId) {
       setLogError("Your login session was not found.");
       return;
@@ -671,10 +725,7 @@ function Dashboard({
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          userId: user.userId,
-          startDate: logDate,
-        }),
+        body: JSON.stringify({ userId: user.userId, ...payload }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -690,13 +741,26 @@ function Dashboard({
       });
 
       setReminderHidden(false);
+      setWaitingError("");
       setLogOpen(false);
 
-      onToast({
-        tone: "good",
-        title: "Period logged",
-        message: "Your predictions have been updated.",
-      });
+      const filled = !resolving && !payload.remove && payload.bleedingType === "PERIOD"
+        ? gapAfterInsert(summary?.events, data.events, payload.startDate) : null;
+      setReviewGap(filled ? { ...filled, inserted: true } : null);
+      if (!filled) {
+        const estimate = data.windowStart && !data.lastPeriodStale
+          ? (data.windowEnd && data.windowStart !== data.windowEnd
+            ? formatDate(data.windowStart) + " – " + formatDate(data.windowEnd)
+            : formatDate(data.windowStart)) : null;
+        onToast({
+          tone: "good",
+          title: resolving ? "Gap confirmed" : "Tracking updated",
+          message: estimate ? "Estimated next period " + estimate :
+            data.timingChange ? "Your cycle length changed. Log your next period to help update the estimate." :
+            data.predictionStatus === "REVIEW" ? "Saved. Review your cycle history for gaps or changes." :
+            "Your cycle history has been updated.",
+        });
+      }
     } catch (error) {
       setLogError(error.message);
     } finally {
@@ -730,7 +794,7 @@ function Dashboard({
       ...current,
       symptoms: current.symptoms.includes(name)
         ? current.symptoms.filter((item) => item !== name)
-        : [...current.symptoms, name],
+        : name==="Symptom-free" ? [name] : [...current.symptoms.filter(x=>x!=="Symptom-free"), name],
     }));
   }
 
@@ -938,7 +1002,7 @@ function Dashboard({
     setActiveNav(label);
     setMenuOpen(false);
 
-    if (label === "Wellness insights" || label === "Community" || label === "Community Management") {
+    if (label === "Cycle tracker" || label === "Wellness insights" || label === "Community" || label === "Community Management") {
       window.scrollTo({ top: 0 });
       return;
     }
@@ -1005,8 +1069,8 @@ function Dashboard({
     setSearchQuery("");
 
     switch (item.label) {
-      case "General symptom checker":
-        openCheck("General");
+      case "Women’s Health Checker":
+        openCheck("Women’s Health");
         break;
 
       case "PCOS checker":
@@ -1051,7 +1115,7 @@ function Dashboard({
       return;
     }
 
-    if (name === "General") {
+    if (name === "Women’s Health") {
       onOpenGeneral?.();
       return;
     }
@@ -1119,11 +1183,11 @@ function Dashboard({
         },
         {
           label: "Last period",
-          value: formatDate(summary.lastPeriodDate),
+          value: (summary.lastPeriodDate ? formatDate(summary.lastPeriodDate) : "Not logged"),
         },
         {
           label: "Expected period",
-          value: formatDate(summary.nextPeriodDate),
+          value: windowText,
         },
       ]
     : [];
@@ -1228,6 +1292,10 @@ function Dashboard({
         </div>
       ) : null}
 
+      {reviewGap && (
+        <GapReview row={reviewGap} busy={logBusy} error={logError}
+          onConfirm={confirmGap} onAdd={addMissingPeriod} onLater={() => setReviewGap(null)} />
+      )}
       {/* PERIOD LOG MODAL */}
 
       {logOpen ? (
@@ -1240,18 +1308,22 @@ function Dashboard({
             className="dash-modal-card"
             role="dialog"
             aria-modal="true"
-            aria-label="Log your period"
+            aria-label="Record bleeding"
             onSubmit={saveLog}
             onClick={(event) => event.stopPropagation()}
           >
-            <h2>Log your period</h2>
-
-            <p>
-              Choose the first day of your latest period. Femora updates your
-              predictions straight away.
-            </p>
-
-            <label htmlFor="log-date">Start date</label>
+            <h2>{entry.id ? "Edit entry" : "Record bleeding"}</h2>
+            <div className="cy cy-fields">
+              {addingGap ? (
+                <p>Enter the missing period start {addingGap.previous ? "after " + formatDate(addingGap.previous) + " and " : ""}before {formatDate(addingGap.date)}.</p>
+              ) : <label>What happened?
+                <select value={entry.bleedingType} onChange={e=>setEntry({...entry,bleedingType:e.target.value})}>
+                  <option value="PERIOD">New period started</option><option value="SPOTTING">Spotting</option>
+                  <option value="BETWEEN">Bleeding between periods</option><option value="CONTINUING">Still on my period</option>
+                  <option value="UNSURE">I’m not sure</option>
+                </select>
+              </label>}
+            <label htmlFor="log-date">{entry.bleedingType==="PERIOD" ? "Start date" : "Date observed"}</label>
 
             <input
               id="log-date"
@@ -1259,9 +1331,25 @@ function Dashboard({
               value={logDate}
               max={todayIso()}
               required
-              onChange={(event) => setLogDate(event.target.value)}
+              onChange={(event) => {setLogDate(event.target.value);setConfirmed(false);setGapAnswer("");setLogError("");}}
             />
 
+              {entry.bleedingType==="PERIOD" && <>
+                <label>Period ended (optional)<input type="date" min={logDate} max={todayIso()} value={entry.endDate||""}
+                  onChange={e=>setEntry({...entry,endDate:e.target.value})}/></label>
+                {gapPrompt ? <fieldset className="cp-ask">
+                  <legend>Check this interval</legend>
+                  <p>These starts are {gapPrompt.gap} days apart, about twice your recent median of {gapPrompt.typical} days. Was there another period in between?</p>
+                  {[["missing","Yes, I missed a log"],["long","No, this was one long cycle"],["unsure","I’m not sure"]].map(([value,label])=>
+                    <label key={value}><input type="radio" name="gap-check" checked={gapAnswer===value} onChange={()=>{setGapAnswer(value);setLogError("")}}/>{label}</label>)}
+                  {["missing","unsure"].includes(gapAnswer)&&<p>This gap will be excluded. Add the missing period when you remember the date. We’ll ask you to confirm the gap.</p>}
+                </fieldset> : <label className="cy-check"><input type="checkbox" checked={entry.consecutive===false}
+                  onChange={e=>setEntry({...entry,consecutive:!e.target.checked})}/>A period may be missing before this start</label>}
+                {closeStart && <label className="cy-check"><input type="checkbox" checked={confirmed}
+                  onChange={e=>setConfirmed(e.target.checked)}/>These starts are close. I confirm a separate period.</label>}
+              </>}
+              {entry.id && <button type="button" disabled={logBusy} onClick={e=>saveLog(e,true)}>Remove entry</button>}
+            </div>
             {logError ? (
               <p className="dash-modal-error" role="alert">
                 {logError}
@@ -1724,6 +1812,21 @@ function Dashboard({
           <CommunityAdmin key={user?.userId} user={user} />
         ) : activeNav === "Community" ? (
           <Community key={user?.userId} />
+        ) : activeNav === "Cycle tracker" ? (
+          <CycleTracker
+            gapNotice={gapNotice}
+            key={user?.userId}
+            summary={summary}
+            userName={user?.name}
+            onBack={() => selectNav("Overview")}
+            onLog={openLog}
+            onEdit={editLog}
+            banner={shownBanner}
+            onRetry={() => {
+              setBanner({ state: "loading", message: "" });
+              setTries((count) => count + 1);
+            }}
+          />
         ) : activeNav === "Wellness insights" ? (
           <WellnessInsights key={user?.userId} onBack={() => selectNav("Overview")} />
         ) : (
@@ -1741,8 +1844,7 @@ function Dashboard({
             <p className="dash-hero-text">
               {ready ? (
                 <>
-                  {due ? `${periodMessage} Log your period when it starts.` : initialHistory ? "Your cycle tracker is ready! Your predictions use the period date you provided. Log your next period when it starts." : `Day ${cycleDay} of your cycle, in the estimated ${phase.name.toLowerCase()} phase.`}{" "}
-                  What you log stays private to this account.
+                  {summary.healthInsight || "Track your actual period dates."}
                 </>
               ) : (
                 "Loading your personal cycle details..."
@@ -1771,31 +1873,36 @@ function Dashboard({
           </div>
 
           <ul className="dash-facts">
-            <li><span>Last period</span><strong>{ready ? formatDate(summary.lastPeriodDate) : "..."}</strong></li>
-            <li><span>Expected period</span><strong>{ready ? formatDate(summary.nextPeriodDate) : "..."}</strong></li>
+            <li><span>Last period</span><strong>{ready ? (summary.lastPeriodDate ? formatDate(summary.lastPeriodDate) : "Not logged") : "..."}</strong></li>
+            <li><span>{due ? "Previous estimate" : "Expected period"}</span><strong>{ready ? windowText : "..."}</strong></li>
             <li>
               <span>Period status</span>
               <strong>{periodText}</strong>
             </li>
 
             <li>
-              <span>Fertile window</span>
-              <strong>{fertileText}</strong>
-            </li>
-
-            <li>
-              <span>Current phase</span>
-              <strong>{!ready ? "..." : due ? "Not yet known" : phase.name}</strong>
+              <span>{display?.label || "Cycle progress"}</span>
+              <strong>{display?.value || "…"}</strong>
             </li>
           </ul>
         </article>
 
+        {gapNotice}
+        {ready && <CycleWelcome key={"welcome-"+user.userId} user={user} summary={summary}
+          onToast={onToast} onSettings={onOpenSettings}/>}
         {due && (
           <section className="dash-card dash-period-confirm" aria-label="Period update">
-            <div><h2>{periodText}</h2><p>{notYetKey === periodKey ? "No problem. Log your period when it starts." : "Has your period started?"}</p></div>
+            <div><h2>{periodText}</h2><p>{summary.waitingToday ? "You checked in today. Log your period when it starts. If pregnancy is possible, consider a pregnancy test. If the delay persists or repeats, seek medical advice." : "Has your period started?"}</p>
+              {waitingError && !summary.waitingToday && <p role="alert">{waitingError}</p>}
+            </div>
             <div className="dash-period-actions">
               <button type="button" className="btn btn-primary" onClick={openLog}>Yes, log period</button>
-              {notYetKey !== periodKey && <button type="button" className="btn btn-ghost" onClick={() => setNotYetKey(periodKey)}>Not yet</button>}
+              <button type="button" className="btn btn-ghost" onClick={openLog}>Add a missed log</button>
+              {!summary.waitingToday && (
+                <button type="button" className="btn btn-ghost" disabled={waitingBusy} onClick={markWaiting}>
+                  {waitingBusy ? "Saving…" : "Not yet"}
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -1886,21 +1993,13 @@ function Dashboard({
             <div className="dash-card-head">
               <h2>Your cycle</h2>
               <span className="pill">
-                {ready ? (summary.lastPeriodStale ? periodText : `Day ${cycleDay} of ${cycleLen}`) : "Cycle details"}
+                {ready ? (summary.lastPeriodStale ? periodText : summary.cycleDay == null ? "Tracking mode" : `Day ${summary.cycleDay}${cycleLen && summary.cycleDay<=cycleLen ? ` of ~${cycleLen}` : ""}`) : "Cycle details"}
               </span>
             </div>
 
-            <div className="dash-dial-wrap">
+            <div className="dash-dial-wrap" style={{ flexDirection: "column", alignItems: "center", gap: 12 }}>
               {ready ? (
-                <CycleDial
-                  day={cycleDay}
-                  cycleLength={cycleLen}
-                  periodDuration={periodDuration}
-                  daysToNextPeriod={summary.daysToNextPeriod}
-                  phase={summary.phase}
-                  stale={summary.lastPeriodStale}
-                  size={280}
-                />
+                <CycleDial summary={summary} display={display} periodText={periodText} windowText={windowText} onLog={openLog} onEdit={editLog}/>
               ) : (
                 <p className="femora-cycle-disclaimer">
                   {banner.state === "loading"
@@ -1948,10 +2047,10 @@ function Dashboard({
             {!currentWellness && !wellnessError && <p role="status">Loading your wellness data...</p>}
             <article className="dash-tip">
               <span className="dash-tip-label">
-                {summary?.lastPeriodStale ? "A gentle wellness tip" : `A gentle tip for your ${phase.name.toLowerCase()} phase`}
+                {!showPhaseEstimate ? "A gentle wellness tip" : `A gentle tip for your estimated ${phase.name.toLowerCase()} phase`}
               </span>
 
-              <p>{summary?.lastPeriodStale ? "Track how you feel and log your next period when it starts." : TIPS[phase.name]}</p>
+              <p>{!showPhaseEstimate ? "Track how you feel and log your next period when it starts." : TIPS[phase.name]}</p>
 
               <button
                 type="button"
@@ -1964,8 +2063,6 @@ function Dashboard({
             </article>
           </div>
         </section>
-
-        <PeriodHistory key={user?.userId} userId={user?.userId} summary={summary} userName={user?.name} />
 
         {/* USER PROFILE DETAILS */}
 
@@ -1991,7 +2088,7 @@ function Dashboard({
             <div className="dash-detail-cta">
               <p>
                 {ready
-                  ? `Your predicted cycle length is ${summary.cycleLength} days. Log each new period and Femora keeps learning from your own history.`
+                  ? summary.healthInsight
                   : banner.state === "loading"
                   ? "Loading your details..."
                   : "Your profile details are currently unavailable. Please check your profile and try again."}

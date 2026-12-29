@@ -49,6 +49,9 @@ public class SymptomCheckController {
     /** GET /api/symptom-check/history?userId=1  (latest 10 checks, newest first) */
     @GetMapping("/history")
     public ResponseEntity<?> history(@RequestParam Long userId) {
+        Long me = com.femora.backend.security.UserIdGuard.currentUserId();
+        if (me == null) return ResponseEntity.status(401).build();
+        if (!me.equals(userId)) return ResponseEntity.status(403).build();
         List<Map<String, Object>> rows = new ArrayList<>();
 
         for (SymptomCheckHistory h : historyRepository.findTop10ByUserIdOrderByCreatedAtDesc(userId)) {
@@ -57,6 +60,13 @@ public class SymptomCheckController {
             row.put("category", h.getCategory());
             row.put("level", h.getResultLevel());
             row.put("answers", h.getAnswers());
+            if ("pcos".equals(h.getCategory()) && h.getAnswers()!=null && h.getAnswers().startsWith("v4;")) {
+                String[] parts=h.getAnswers().split(";",4);
+                if (parts.length==4) {
+                    row.put("findings",PcosAssessmentController.expand(parts[1]));
+                    row.put("nextSteps",PcosAssessmentController.expand(parts[2]));
+                }
+            }
             row.put("createdAt", h.getCreatedAt().toString());
             rows.add(row);
         }

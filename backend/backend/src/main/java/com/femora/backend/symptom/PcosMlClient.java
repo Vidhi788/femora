@@ -46,7 +46,8 @@ public class PcosMlClient {
         factory.setReadTimeout(Duration.ofSeconds(8));
 
         this.client = RestClient.builder()
-                .baseUrl(baseUrl)
+                // Phase 1 used a URL ending in /pcos. Phase 2 also accepts the service root.
+                .baseUrl(baseUrl.strip().replaceFirst("/+$", "").replaceFirst("/pcos$", ""))
                 .requestFactory(factory)
                 .build();
     }
@@ -68,7 +69,7 @@ public class PcosMlClient {
 
             if (!(score instanceof Number n) || !Double.isFinite(n.doubleValue())
                     || n.doubleValue() < 0 || n.doubleValue() > 1
-                    || !"pcos-lr-v3".equals(body.get("model_version"))
+                    || !"pcos-lr-v4-candidate".equals(body.get("model_version"))
                     || !Boolean.TRUE.equals(body.get("age_in_training_range"))) {
                 throw new MlUnavailableException(
                         "Unexpected reply from the PCOS service", null);

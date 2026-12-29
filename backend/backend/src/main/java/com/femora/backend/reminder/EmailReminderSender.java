@@ -58,7 +58,8 @@ public class EmailReminderSender implements ReminderSender {
         MimeMessageHelper helper = new MimeMessageHelper(mime, hasCalendar, "UTF-8");
         helper.setFrom(new InternetAddress(from, fromName, "UTF-8"));
         helper.setTo(to.email());
-        helper.setSubject("A gentle reminder from Femora");
+        helper.setSubject(message.startsWith("This is a test email") ?
+                "Femora email delivery test" : "A gentle reminder from Femora");
 
         StringBuilder body = new StringBuilder(message).append("\n\n");
         if (hasCalendar) {

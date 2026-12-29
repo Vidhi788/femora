@@ -1,13 +1,14 @@
 package com.femora.backend.journal;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
+import com.femora.backend.cycle.CycleCalculator;
+import com.femora.backend.cycle.PeriodLogRepository;
+import com.femora.backend.profile.UserProfileRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -26,19 +27,19 @@ public class JournalService {
 
     public static final Set<String> SYMPTOMS = Set.of(
             "Cramps", "Headache", "Bloating", "Fatigue", "Mood swings",
-            "Acne", "Back pain", "Nausea", "Cravings", "Poor sleep");
+            "Acne", "Back pain", "Nausea", "Cravings", "Poor sleep", "Symptom-free", "Irritability", "Breast tenderness",
+            "Hot flashes", "Night sweats", "Pelvic pain", "Bowel pain", "Bladder pain", "Daily activities affected");
 
     private static final int MAX_NOTE = 500;
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
-    private static final int DEFAULT_CYCLE_DAYS = 28;
-    private static final int DEFAULT_PERIOD_DAYS = 5;
-
     private final JournalRepository repo;
-    private final JdbcTemplate jdbc;
+    private final PeriodLogRepository periods;
+    private final UserProfileRepository profiles;
 
-    public JournalService(JournalRepository repo, JdbcTemplate jdbc) {
+    public JournalService(JournalRepository repo, PeriodLogRepository periods, UserProfileRepository profiles) {
         this.repo = repo;
-        this.jdbc = jdbc;
+        this.periods = periods;
+        this.profiles = profiles;
     }
 
     public record Input(LocalDate date, String mood, List<String> symptoms, String note) {}
@@ -167,6 +168,8 @@ public class JournalService {
             }
         }
 
+        if (symptoms.size()>1 && symptoms.contains("Symptom-free"))
+            throw new IllegalArgumentException("Choose either symptom-free or your symptoms for this entry.");
         String note = blankToNull(input.note());
         if (note != null && note.length() > MAX_NOTE) {
             throw new IllegalArgumentException("Notes can be up to 500 characters.");
@@ -186,7 +189,7 @@ public class JournalService {
 
         LocalDate today = LocalDate.now(ZONE);
 
-        if (date.isAfter(today.plusDays(1))) {
+        if (date.isAfter(today)) {
             throw new IllegalArgumentException("That date is in the future.");
         }
         if (date.isBefore(today.minusYears(5))) {
@@ -206,69 +209,11 @@ public class JournalService {
     // --------------------------------------------------
 
     private CycleInfo cycleInfo(Long userId, LocalDate date) {
-        String sql = """
-                SELECT p.average_cycle_length, p.period_duration, p.last_period_date,
-                       (SELECT MAX(l.start_date) FROM period_logs l
-                         WHERE l.user_id = p.user_id AND l.start_date <= ?) AS log_start
-                FROM user_profiles p
-                WHERE p.user_id = ?
-                """;
-
-        try {
-            CycleInfo info = jdbc.query(sql, (ResultSetExtractor<CycleInfo>) rs -> {
-                if (!rs.next()) {
-                    return null;
-                }
-
-                int cycle = rs.getInt("average_cycle_length");
-                if (rs.wasNull() || cycle < 15) {
-                    cycle = DEFAULT_CYCLE_DAYS;
-                }
-
-                int period = rs.getInt("period_duration");
-                if (rs.wasNull() || period < 1) {
-                    period = DEFAULT_PERIOD_DAYS;
-                }
-
-                LocalDate start = null;
-
-                java.sql.Date logStart = rs.getDate("log_start");
-                java.sql.Date profileStart = rs.getDate("last_period_date");
-
-                if (logStart != null) {
-                    start = logStart.toLocalDate();
-                } else if (profileStart != null && !profileStart.toLocalDate().isAfter(date)) {
-                    start = profileStart.toLocalDate();
-                }
-
-                if (start == null) {
-                    return null;
-                }
-
-                long diff = ChronoUnit.DAYS.between(start, date);
-                int day = (int) (diff % cycle) + 1;
-
-                return new CycleInfo(day, phaseFor(day, cycle, period));
-            }, java.sql.Date.valueOf(date), userId);
-
-            return info == null ? new CycleInfo(null, null) : info;
-        } catch (Exception e) {
-            return new CycleInfo(null, null);
-        }
-    }
-
-    private static String phaseFor(int day, int cycle, int period) {
-        int ovulation = cycle - 14;
-
-        if (day <= period) {
-            return "Menstrual";
-        }
-        if (day < ovulation - 1) {
-            return "Follicular";
-        }
-        if (day <= ovulation + 1) {
-            return "Ovulation";
-        }
-        return "Luteal";
+        var profile=profiles.findByUserId(userId).orElse(null);
+        if(profile==null) return new CycleInfo(null,null);
+        var logs=periods.findByUserIdOrderByStartDateDesc(userId).stream()
+                .filter(l->!l.getStartDate().isAfter(date)).toList();
+        var summary=CycleCalculator.calculate(profile,date,logs,new CycleCalculator.Accuracy(null,0,0,null));
+        return new CycleInfo(summary.cycleDay(),summary.phase());
     }
 }

@@ -41,6 +41,13 @@ public class PeriodLog {
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
+    public LocalDate endDate;
+    @Column(length = 24)
+    public String bleedingType = "PERIOD";
+    public boolean consecutive = true;
+
+    public boolean isPeriod() { return "PERIOD".equals(bleedingType); }
+
     protected PeriodLog() {
     }
 

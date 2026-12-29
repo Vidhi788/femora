@@ -38,7 +38,7 @@ public class ReminderController {
     }
 
     public record ReminderDto(Long userId, String channel, String phoneNumber,
-                              boolean enabled, boolean consent) {}
+                              boolean enabled, boolean consent, java.util.List<String> preferences, Integer daysBefore, String status, ReminderService.Plan plan) {}
 
     @GetMapping
     public ReminderDto get(@AuthenticationPrincipal Jwt jwt) {
@@ -46,7 +46,12 @@ public class ReminderController {
 
         return repo.findByUserId(userId)
                 .map(this::toDto)
-                .orElse(new ReminderDto(userId, "EMAIL", "", false, false));
+                .orElseGet(() -> {
+                    var defaults=new ReminderSettings();
+                    defaults.setUserId(userId);
+                    defaults.preferences="";
+                    return toDto(defaults);
+                });
     }
 
     @PutMapping
@@ -81,6 +86,22 @@ public class ReminderController {
         ReminderSettings settings = repo.findByUserId(userId)
                 .orElseGet(ReminderSettings::new);
 
+        if (body.daysBefore()!=null && (body.daysBefore()<1 || body.daysBefore()>7))
+            return bad("Choose 1 to 7 days.");
+        if (body.preferences()!=null) {
+            var allowed=java.util.Set.of("UPCOMING","PRELIMINARY","WINDOW","CHECKIN","CHANGE","CALENDAR");
+            if (body.preferences().stream().anyMatch(v -> v==null || !allowed.contains(v)))
+                return bad("Unknown reminder option.");
+            var selected = new java.util.LinkedHashSet<>(body.preferences());
+            if (!selected.contains("UPCOMING")) {
+                selected.remove("CALENDAR");
+                if (!selected.contains("WINDOW")) selected.remove("PRELIMINARY");
+            }
+            settings.preferences=String.join(",",selected);
+        }
+        if (body.enabled() && !(settings.wants("UPCOMING") || settings.wants("CHECKIN")
+                || settings.wants("WINDOW") || settings.wants("CHANGE"))) return bad("Choose at least one reminder.");
+        if (body.daysBefore()!=null) settings.daysBefore=body.daysBefore();
         settings.setUserId(userId);
         settings.setChannel(channel);
         settings.setPhoneNumber(phone);
@@ -133,12 +154,15 @@ public class ReminderController {
     }
 
     private ReminderDto toDto(ReminderSettings s) {
+        var plan=service.plan(s);
         return new ReminderDto(
                 s.getUserId(),
                 s.getChannel().name(),
                 s.getPhoneNumber() == null ? "" : s.getPhoneNumber(),
                 s.isEnabled(),
-                s.getConsentAt() != null);
+                s.getConsentAt() != null,
+                java.util.Arrays.stream(s.preferences.split(",")).filter(v -> !v.isBlank()).toList(),
+                s.daysBefore,plan.status(),plan);
     }
 
     /** Returns +<country code><number>, null when empty, or throws when invalid. */

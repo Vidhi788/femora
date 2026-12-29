@@ -84,8 +84,6 @@ public class PregnancyCheckService {
         }
 
         // 3. Cycle log: only used when she is "not sure", and to show where the dates came from.
-        //    recentPeriods(0) is the latest REAL logged start (nextPeriodDate is rolled forward
-        //    on the dashboard, so it is not used here).
         LocalDate lastStart = null;
         Long daysSince = null;
         Long daysLate = null;
@@ -95,8 +93,11 @@ public class PregnancyCheckService {
             CycleSummary s = summary.get();
             lastStart = s.recentPeriods().isEmpty() ? s.lastPeriodDate() : s.recentPeriods().get(0);
             if (lastStart != null) {
-                daysSince = ChronoUnit.DAYS.between(lastStart, LocalDate.now());
-                daysLate = daysSince - s.cycleLength();
+                if (!"PAUSED".equals(s.predictionStatus())) {
+                    daysSince = (long)s.cycleDay()-1;
+                    if ("HISTORICAL_ESTIMATE".equals(s.predictionStatus()))
+                        daysLate = (long)s.daysBeyondWindow();
+                }
             }
         }
 
@@ -138,12 +139,13 @@ public class PregnancyCheckService {
     }
 
     private static Status statusFromLog(Long daysSince, Long daysLate) {
-        if (daysSince == null || daysLate == null) {
+        if (daysSince == null) {
             return Status.UNKNOWN;
         }
         if (daysSince >= MISSED_MONTHS_DAYS) {
             return Status.MISSED;
         }
+        if (daysLate == null) return Status.UNKNOWN;
         return daysLate > 0 ? Status.LATE : Status.NOT_LATE;
     }
 

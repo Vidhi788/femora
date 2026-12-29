@@ -27,7 +27,7 @@ const STORAGE_KEY = "femoraUser";
 const API_BASE =
   import.meta.env.VITE_API_URL || "http://localhost:8080";
 
-const LIGHT_ONLY_PAGES = ["login", "register"];
+
 
 // Read saved user session.
 function readStoredUser() {
@@ -101,10 +101,7 @@ function App() {
 
   // Apply application theme.
   useEffect(() => {
-    const lightOnly =
-      !user || LIGHT_ONLY_PAGES.includes(page);
-
-    applyTheme(lightOnly ? "light" : getStoredTheme());
+    applyTheme(getStoredTheme());
   }, [page, user]);
 
   // Start selected pages at the top.

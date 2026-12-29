@@ -1,3 +1,5 @@
+import CycleFields from "../components/CycleFields.jsx";
+import { cycleProblem, cyclePayload } from "../utils/cycleForm.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Check, Palette, User } from "lucide-react";
 
@@ -7,19 +9,23 @@ import ReminderCard from "../components/ReminderCard.jsx";
 import "../styles/settings.css";
 
 function todayIso() {
-  return new Date().toLocaleDateString("en-CA");
+  return new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});
 }
 
 function toForm(profile, summary) {
   return {
+    cycleMinDays:profile.cycleMinDays ?? "",
+    cycleMaxDays:profile.cycleMaxDays ?? "",
+    cycleContext:profile.cycleContext || "",
+    predictionPaused:Boolean(profile.predictionPaused),
     age: profile.age != null ? String(profile.age) : "",
     heightCm: profile.heightCm != null ? String(profile.heightCm) : "",
     weightKg: profile.weightKg != null ? String(profile.weightKg) : "",
     // The cycle summary reflects periods logged from the dashboard too.
     lastPeriodDate: summary?.lastPeriodDate || profile.lastPeriodDate || "",
-    averageCycleLength: String(profile.averageCycleLength ?? 28),
-    periodDuration: String(profile.periodDuration ?? 5),
-    regularCycles: profile.regularCycles ?? true,
+    averageCycleLength: String(profile.averageCycleLength ?? ""),
+    periodDuration: String(profile.periodDuration ?? ""),
+    regularCycles: profile.regularCycles == null ? "unknown" : profile.regularCycles ? "yes" : "no",
   };
 }
 
@@ -38,20 +44,10 @@ function validate(form) {
   if (form.weightKg !== "" && (!(weight >= 20) || weight > 300)) {
     errors.weightKg = "Weight should be between 20 and 300 kg.";
   }
-  if (!form.lastPeriodDate) {
-    errors.lastPeriodDate = "Choose the day your last period started.";
-  } else if (form.lastPeriodDate > todayIso()) {
+  if (form.lastPeriodDate > todayIso()) {
     errors.lastPeriodDate = "That date is in the future.";
   }
   return errors;
-}
-
-function rangeOptions(min, max, current) {
-  const values = new Set();
-  for (let n = min; n <= max; n += 1) values.add(n);
-  // Keep an existing saved value selectable even if it is outside the range.
-  if (Number.isFinite(Number(current))) values.add(Number(current));
-  return [...values].sort((a, b) => a - b);
 }
 
 function Settings({ user, onBack, onToast, onProfileMissing }) {
@@ -120,6 +116,9 @@ function Settings({ user, onBack, onToast, onProfileMissing }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const problem=cycleProblem(form);
+    if (problem) { setSaveError(problem); return; }
+    if (baseline.lastPeriodDate && !form.lastPeriodDate) { setSaveError("Remove an entry from Period history to clear it."); return; }
     const found = validate(form);
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -129,15 +128,16 @@ function Settings({ user, onBack, onToast, onProfileMissing }) {
 
     const payload = {
       userId: user.userId,
+      ...cyclePayload(form),
       age: Number(form.age),
       heightCm: form.heightCm === "" ? null : Number(form.heightCm),
       weightKg: form.weightKg === "" ? null : Number(form.weightKg),
       // Only send the date when it changed, so an untouched date never
       // rewrites period history.
-      lastPeriodDate: form.lastPeriodDate !== baseline.lastPeriodDate ? form.lastPeriodDate : null,
-      averageCycleLength: Number(form.averageCycleLength),
-      periodDuration: Number(form.periodDuration),
-      regularCycles: form.regularCycles,
+      lastPeriodDate: form.lastPeriodDate !== baseline.lastPeriodDate ? (form.lastPeriodDate || null) : null,
+      averageCycleLength: form.averageCycleLength ? Number(form.averageCycleLength) : null,
+      periodDuration: form.periodDuration ? Number(form.periodDuration) : null,
+      regularCycles: form.regularCycles === "unknown" ? null : form.regularCycles === "yes",
     };
 
     try {
@@ -289,29 +289,8 @@ function Settings({ user, onBack, onToast, onProfileMissing }) {
                   {errors.lastPeriodDate ? <small id="err-date" className="set-error">{errors.lastPeriodDate}</small> : null}
                 </label>
 
-                <label className="set-field">
-                  <span>Average cycle length</span>
-                  <select name="averageCycleLength" value={form.averageCycleLength} onChange={handleChange}>
-                    {rangeOptions(21, 45, form.averageCycleLength).map((n) => (
-                      <option key={n} value={n}>{n} days</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="set-field">
-                  <span>Period duration</span>
-                  <select name="periodDuration" value={form.periodDuration} onChange={handleChange}>
-                    {rangeOptions(2, 10, form.periodDuration).map((n) => (
-                      <option key={n} value={n}>{n} days</option>
-                    ))}
-                  </select>
-                </label>
               </div>
-
-              <label className="set-check">
-                <input name="regularCycles" type="checkbox" checked={form.regularCycles} onChange={handleChange} />
-                <span>My cycles are usually regular</span>
-              </label>
+              <CycleFields value={form} setValue={setForm} today={todayIso()}/>
             </section>
 
             <div className={`set-savebar ${dirty ? "is-visible" : ""}`} aria-hidden={!dirty}>
@@ -330,7 +309,7 @@ function Settings({ user, onBack, onToast, onProfileMissing }) {
 
         {/* Reminders live outside the profile form because they have their own Save button. */}
         {status === "ready" ? (
-          <ReminderCard user={user} onToast={onToast} />
+          <ReminderCard key={JSON.stringify(baseline)} user={user} onToast={onToast} />
         ) : null}
 
         <p className="set-note">Femora provides wellness estimates and does not provide medical diagnosis.</p>

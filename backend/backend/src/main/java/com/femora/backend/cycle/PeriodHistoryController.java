@@ -22,10 +22,8 @@ public class PeriodHistoryController {
         Long me = UserIdGuard.currentUserId();
         if (me == null) return ResponseEntity.status(401).build();
         TreeSet<LocalDate> dates = new TreeSet<>(Comparator.reverseOrder());
-        logs.findByUserIdOrderByStartDateDesc(me).forEach(log -> dates.add(log.getStartDate()));
-        if (dates.isEmpty()) profiles.findByUserId(me).ifPresent(p -> {
-            if (p.getLastPeriodDate() != null) dates.add(p.getLastPeriodDate());
-        });
+        logs.findByUserIdOrderByStartDateDesc(me).stream().filter(PeriodLog::isPeriod)
+                .forEach(log -> dates.add(log.getStartDate()));
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         dates.removeIf(date -> date.isAfter(today));
         return ResponseEntity.ok(List.copyOf(dates));
