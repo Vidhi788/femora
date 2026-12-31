@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { latLng } from "leaflet";
-import { ArrowLeft, Globe, LocateFixed, MapPin, Navigation, Phone, Pill, Search, Stethoscope } from "lucide-react";
+import { ArrowLeft, Globe, LocateFixed, MapPin, Navigation, Phone, Search, Stethoscope } from "lucide-react";
 import HospitalMap from "./Hospitalmap.jsx";
 import "../styles/pcos.css";
 import "../styles/doctors.css";
@@ -20,8 +20,6 @@ const directionsUrl = (h) => {
 };
 
 function DoctorFinder({ onBack }) {
-  const [pharmacies, setPharmacies] = useState(false);
-  const [lastSearch, setLastSearch] = useState(null);
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(null);
   const [only, setOnly] = useState(false);
@@ -98,21 +96,8 @@ function DoctorFinder({ onBack }) {
     run({ lat: option.lat, lng: option.lng }, "text", option.label);
   }
 
-  function switchCategory(next) {
-    if (next === pharmacies) return;
-    setPharmacies(next);
-    setError("");
-    if (lastSearch) run(lastSearch.params, lastSearch.mode, lastSearch.label, next);
-    else {
-      setAll(null);
-      setNotice("");
-      setOnly(false);
-    }
-  }
-
-  async function run(params, nextMode, label = "", pharmacySearch = pharmacies) {
+  async function run(params, nextMode, label = "") {
     setComparison(null);
-    setLastSearch({ params, mode: nextMode, label });
     closeOptions();
     setFocus(null);
     setAll(null);
@@ -121,12 +106,12 @@ function DoctorFinder({ onBack }) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(`${HOSPITALS_URL}?${new URLSearchParams(pharmacySearch ? { ...params, pharmacies: true } : params)}`);
+      const res = await fetch(`${HOSPITALS_URL}?${new URLSearchParams(params)}`);
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || "Could not load nearby places.");
 
       const listings = data.results ?? [];
-      setAll(pharmacySearch ? listings.filter(h => h.type === "Pharmacy") : listings);
+      setAll(listings);
       setCenter(data.centerLat != null ? { lat: data.centerLat, lng: data.centerLng } : null);
       setPlaceName(label || data.place || params.q || "");
       setNotice(data.notice || "");
@@ -201,14 +186,6 @@ function DoctorFinder({ onBack }) {
         </header>
 
         <div className="doc-search-panel">
-        <div className="doc-filters" role="group" aria-label="Find nearby">
-          <button className="doc-btn" disabled={busy} aria-pressed={!pharmacies} onClick={() => switchCategory(false)}>
-            <Stethoscope size={16} /> Hospitals and clinics
-          </button>
-          <button className="doc-btn" disabled={busy} aria-pressed={pharmacies} onClick={() => switchCategory(true)}>
-            <Pill size={16} /> Pharmacies only
-          </button>
-        </div>
         <form className="doc-form" onSubmit={onSubmit}>
           <div className="doc-field">
             <Search size={17} aria-hidden="true" />
@@ -224,7 +201,6 @@ function DoctorFinder({ onBack }) {
               onBlur={closeOptions}
               onFocus={() => { if (!selected) setTyping(true); }}
               onChange={(e) => {
-                setLastSearch(null);
                 setQuery(e.target.value);
                 setSelected(null);
                 setOptions([]);
@@ -283,13 +259,7 @@ function DoctorFinder({ onBack }) {
                 : "No places found."}
             </p>
 
-            {pharmacies && center && (
-              <a className="doc-btn" target="_blank" rel="noopener noreferrer"
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`pharmacies near ${center.lat},${center.lng}`)}`}>
-                Search this area for pharmacies on Google Maps
-              </a>
-            )}
-            {!pharmacies && all.length > 0 && <>
+            {all.length > 0 && <>
               <div className="doc-filters">
                 <button className="doc-btn" aria-pressed={!only} onClick={() => setOnly(false)}>All results ({all.length})</button>
                 <button className="doc-btn" aria-pressed={only} onClick={() => setOnly(true)}>Women’s health ({matches.length})</button>
@@ -302,7 +272,7 @@ function DoctorFinder({ onBack }) {
                   <div className="doc-legend">
                     {center && mode === "text" && <span><i className="doc-dot" /> Search point</span>}
                     {fromDevice && <span><i className="doc-dot device" /> Your location</span>}
-                    <span><i className="doc-dot facility" /> {pharmacies ? "Pharmacies" : "Hospitals and clinics"}</span>
+                    <span><i className="doc-dot facility" /> Hospitals and clinics</span>
                   </div>
                   <p>Straight-line distances from {fromDevice ? "your location" : "the search point"}. Select Directions for road distances.</p>
                 </div>
@@ -320,7 +290,7 @@ function DoctorFinder({ onBack }) {
               </div>
             ) : null}
 
-            {!pharmacies && all.length > 0 && <p className="doc-note doc-match-note">Women’s health matches use names and listed specialties. Call to confirm available services.</p>}
+            {all.length > 0 && <p className="doc-note doc-match-note">Women’s health matches use names and listed specialties. Call to confirm available services.</p>}
             {!results.length ? (
               <p className="doc-empty">{only ? "No specialty matches. Select All results to check other hospitals." : "Try a nearby city, a pincode, or your location."}</p>
             ) : null}
@@ -330,13 +300,13 @@ function DoctorFinder({ onBack }) {
                 <article key={h.id} className="doc-card">
                   <div className="doc-top">
                     <span className="doc-icon" aria-hidden="true">
-                      {pharmacies ? <Pill size={20} /> : <Stethoscope size={20} />}
+                      <Stethoscope size={20} />
                     </span>
                     <div className="doc-title">
                       <h2>{h.name}</h2>
                       <p>
                         {h.type}
-                        {pharmacies ? "" : h.womenHealthMatch ? " · Women’s health match" : " · Women’s services unconfirmed"}
+                        {h.womenHealthMatch ? " · Women’s health match" : " · Women’s services unconfirmed"}
                         {h.specialties ? ` · ${h.specialties}` : ""}
                       </p>
                     </div>
@@ -383,9 +353,6 @@ function DoctorFinder({ onBack }) {
           </section>
         ) : null}
 
-        {pharmacies ? (
-          <p className="doc-note">Pharmacies are listed nearest first using OpenStreetMap data. Some shops may be missing. Call to confirm opening hours and stock.</p>
-        ) : <>
         <p className="doc-note">
           Appointments are booked directly with the hospital, by phone or on its website. Femora does not book
           appointments. Please call to confirm timings and availability.
@@ -393,7 +360,6 @@ function DoctorFinder({ onBack }) {
         <p className="doc-note">
           Some hospital phone numbers may be incorrect or out of date.
         </p>
-        </>}
         <p className="pcos-foot">Femora is an academic healthcare project. It does not provide a medical diagnosis.</p>
       </div>
     </div>

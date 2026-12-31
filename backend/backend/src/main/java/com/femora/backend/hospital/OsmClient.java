@@ -131,11 +131,7 @@ public class OsmClient {
 
     /** Hospitals, plus clinics or doctors tagged gynaecology or obstetrics, within radiusMeters. */
     public List<Facility> nearby(double lat, double lng, int radiusMeters) {
-        return nearby(lat, lng, radiusMeters, false);
-    }
-
-    public List<Facility> nearby(double lat, double lng, int radiusMeters, boolean pharmacies) {
-        String key = String.format(Locale.ROOT, "%.3f,%.3f,%d,%b", lat, lng, radiusMeters, pharmacies);
+        String key = String.format(Locale.ROOT, "%.3f,%.3f,%d", lat, lng, radiusMeters);
         Timed<List<Facility>> hit = facilityCache.get(key);
         if (hit != null && System.currentTimeMillis() - hit.at() < FACILITY_TTL_MS) {
             return hit.value();
@@ -143,7 +139,7 @@ public class OsmClient {
 
         // 1) Geoapify first: fast, free plan, no card. Skipped if no key is set.
         List<Facility> primary = List.of();
-        if (!pharmacies && places.enabled()) {
+        if (places.enabled()) {
             try {
                 List<Facility> found = WomenHealthFilter.apply(places.nearby(lat, lng, radiusMeters));
                 primary = found;
@@ -160,10 +156,7 @@ public class OsmClient {
         // 2) OpenStreetMap Overpass as the backup (free public servers, often busy).
         String around = String.format(Locale.ROOT, "(around:%d,%.5f,%.5f);", radiusMeters, lat, lng);
         String specialty = "[~\"^(name|name:en|healthcare:speciality|speciality|healthcare)$\"~\"" + WomenHealthFilter.TERMS + "\",i]";
-        String query = pharmacies
-                ? "[out:json][timeout:15];(nwr[amenity=pharmacy]" + around
-                    + "nwr[healthcare=pharmacy]" + around + ");out center tags;"
-                : "[out:json][timeout:15];("
+        String query = "[out:json][timeout:15];("
                 + "nwr[amenity~\"^(hospital|clinic|doctors)$\"]" + specialty + around
                 + "nwr[healthcare~\"^(hospital|clinic|doctor|midwife|birthing_centre)$\"]" + specialty + around
                 + ");out center tags 100;"
@@ -192,9 +185,7 @@ public class OsmClient {
                     }
                 }
                 log.info("Overpass {} returned {} places", server, found.size());
-                List<Facility> shown = pharmacies
-                        ? found.stream().filter(f -> "Pharmacy".equals(f.type())).toList()
-                        : WomenHealthFilter.apply(found);
+                List<Facility> shown = WomenHealthFilter.apply(found);
                 facilityCache.put(key, new Timed<>(shown, System.currentTimeMillis()));
                 return shown;
 
@@ -213,8 +204,6 @@ public class OsmClient {
     private Facility toFacility(Map<?, ?> el) {
         if (!(el.get("tags") instanceof Map<?, ?> tags)) return null;
         String name = firstNonNull(text(tags, "name:en"), text(tags, "name"));
-        boolean pharmacy = "pharmacy".equals(text(tags, "amenity")) || "pharmacy".equals(text(tags, "healthcare"));
-        if (name == null && pharmacy) name = "Unnamed pharmacy";
         if (name == null) return null;
 
         Number lat = el.get("lat") instanceof Number n ? n : null;
@@ -226,7 +215,7 @@ public class OsmClient {
         if (lat == null || lon == null) return null;
 
         String amenity = firstNonNull(text(tags, "amenity"), text(tags, "healthcare"));
-        String type = pharmacy ? "Pharmacy" : "hospital".equals(amenity) ? "Hospital" : "doctors".equals(amenity) || "doctor".equals(amenity) ? "Doctor" : "Clinic";
+        String type = "hospital".equals(amenity) ? "Hospital" : "doctors".equals(amenity) || "doctor".equals(amenity) ? "Doctor" : "Clinic";
 
         String street = joinNonNull(" ", text(tags, "addr:housenumber"), text(tags, "addr:street"));
         String address = street.isEmpty() ? orElse(text(tags, "addr:full"), "") : street;

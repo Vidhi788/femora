@@ -25,7 +25,7 @@ public class HospitalController {
                                Double distanceKm, Double latitude, Double longitude, String source) {
         @com.fasterxml.jackson.annotation.JsonProperty("womenHealthMatch")
         public boolean womenHealthMatch() {
-            return !"Pharmacy".equals(type) && WomenHealthFilter.matches(name, specialties);
+            return WomenHealthFilter.matches(name, specialties);
         }
     }
 
@@ -48,11 +48,10 @@ public class HospitalController {
      * GET /api/hospitals?lat=18.53&lng=73.89         the user's own position
      * Results are your saved hospitals plus live OpenStreetMap hospitals, specialty matches first, at most 30.
      */
-    @GetMapping
+    @GetMapping(params = "!pharmacies")
     public ResponseEntity<?> list(@RequestParam(required = false) String q,
                                   @RequestParam(required = false) Double lat,
-                                  @RequestParam(required = false) Double lng,
-                                  @RequestParam(defaultValue = "false") boolean pharmacies) {
+                                  @RequestParam(required = false) Double lng) {
 
         if ((lat == null) != (lng == null)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please send both lat and lng."));
@@ -80,14 +79,13 @@ public class HospitalController {
                     placeLabel = shortName(place.get().name());
                 }
             } catch (OsmClient.OsmUnavailableException e) {
-                if (pharmacies) return ResponseEntity.status(503).body(Map.of("message", "Place search is busy. Try again or use your location."));
                 notice = "The place search is busy right now, so only saved hospitals are shown.";
             }
         }
 
         // 2. No coordinates (not found or lookup busy): fall back to text search in the saved list
         if (cLat == null) {
-            List<HospitalView> saved = pharmacies ? List.of() : savedByText(q);
+            List<HospitalView> saved = savedByText(q);
             if (saved.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("message",
                         notice != null ? notice + " Please try again in a moment."
@@ -98,7 +96,7 @@ public class HospitalController {
 
         // 3. Saved hospitals around the point
         List<HospitalView> out = new ArrayList<>();
-        if (!pharmacies) for (Hospital h : repo.findAll()) {
+        for (Hospital h : repo.findAll()) {
             if (h.getLatitude() == null || h.getLongitude() == null) continue;
             double d = km(cLat, cLng, h.getLatitude(), h.getLongitude());
             if (d <= SAVED_RADIUS_KM) out.add(savedView(h, d));
@@ -107,25 +105,23 @@ public class HospitalController {
         // Keep the nearby results even if the wider search fails or is capped.
         for (int radius : new int[]{10, 30}) {
             try {
-                for (var f : osm.nearby(cLat, cLng, radius * 1000, pharmacies)) {
+                for (var f : osm.nearby(cLat, cLng, radius * 1000)) {
                     double d = km(cLat, cLng, f.lat(), f.lng());
                     if (d <= radius && !isDuplicate(out, f)) out.add(osmView(f, d));
                 }
             } catch (OsmClient.OsmUnavailableException e) {
-                if (pharmacies && out.isEmpty()) return ResponseEntity.status(503).body(Map.of(
-                        "message", "Pharmacy search is temporarily unavailable. Please try again."));
                 notice = radius == 10 ? "Live search is unavailable. Showing saved facilities only."
                         : "Wider search is unavailable. Showing the results already found.";
                 break;
             }
-            if ((pharmacies ? out.size() : out.stream().filter(HospitalView::womenHealthMatch).count()) >= 3) break;
+            if (out.stream().filter(HospitalView::womenHealthMatch).count() >= 3) break;
         }
 
         out.sort(Comparator.comparing(HospitalView::womenHealthMatch).reversed()
                 .thenComparing(HospitalView::distanceKm));
         List<HospitalView> top = out.stream().limit(30).toList();
         if (top.isEmpty() && notice == null) {
-            notice = pharmacies ? "No pharmacies listed within 30 km." : "No hospitals found within 30 km. Try a bigger nearby city.";
+            notice = "No hospitals found within 30 km. Try a bigger nearby city.";
         }
         return ResponseEntity.ok(new SearchResponse(top, placeLabel, notice, cLat, cLng));
     }

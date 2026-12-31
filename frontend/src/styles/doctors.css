@@ -33,21 +33,13 @@
   border-radius: 22px;
   box-shadow: 0 6px 22px #59253609;
 }
-.doc-search-panel .doc-filters {
-  background: #f6edec;
-  padding: 4px;
-  border-radius: 15px;
-  width: fit-content;
-  gap: 4px;
-}
-.doc-search-panel .doc-btn { background: transparent; border-color: transparent; border-radius: 12px; }
 .doc-filters .doc-btn[aria-pressed=true] { border-color: transparent; }
 .doc-search-panel .doc-note { margin: 10px 2px 0; font-size: 12px; }
 .doc-form {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 16px 0 0;
+  margin: 0;
 }
 .doc-field {
   position: relative;
@@ -256,7 +248,7 @@
   .pcos-wrap.doc-wide { padding: 14px 12px 32px; }
   .doc-toolbar { gap: 6px; margin-bottom: 16px; }
   .doc-toolbar .pcos-back, .doc-emergency { font-size: 12px; padding: 9px 6px; }
-  .doc-search-panel .doc-filters { width: 100%; box-sizing: border-box; flex-wrap: nowrap; }
+
   .doc-filters .doc-btn { flex: 1 1 auto; font-size: 12px; padding: 8px; }
   .doc-field { padding: 0 10px; }
   .doc-origin, .doc-card { padding: 14px; }

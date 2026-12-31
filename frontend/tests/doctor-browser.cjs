@@ -29,6 +29,7 @@ const assert = require("node:assert/strict");
 
     await click("Find a doctor");
     await doctor();
+    assert.equal(await page.getByText("Pharmacies only").count(), 0);
 
     await page.route("https://photon.komoot.io/**", route => route.fulfill({json:{features:[
       {geometry:{coordinates:[72.86,22.7]},properties:{name:"Nadiad",state:"Gujarat"}}
@@ -36,10 +37,6 @@ const assert = require("node:assert/strict");
     let request;
     await page.route("**/api/hospitals?*", route => {
       request = new URL(route.request().url());
-      if (request.searchParams.get("pharmacies")==="true")
-        return route.fulfill({json:{centerLat:22.7,centerLng:72.86,results:[
-          {id:"3",name:"City Pharmacy",type:"Pharmacy",latitude:22.72,longitude:72.86,distanceKm:2.2}
-        ]}});
       return route.fulfill({json:{centerLat:22.7,centerLng:72.86,results:[
         {id:"1",name:"Maternity Hospital",womenHealthMatch:true,latitude:22.71,longitude:72.86,distanceKm:1.1},
         {id:"2",name:"City Hospital",womenHealthMatch:false,latitude:22.72,longitude:72.86,distanceKm:2.2}
@@ -82,13 +79,6 @@ const assert = require("node:assert/strict");
     await click("Women"+String.fromCharCode(8217)+"s health (1)");
     assert.equal(await page.locator(".doc-card").count(),1);
     await click("All results (2)");
-    await click("Pharmacies only");
-    await page.getByText("City Pharmacy",{exact:true}).first().waitFor();
-    assert.equal(request.searchParams.get("lat"),"22.7");
-    assert.equal(await page.locator(".doc-card").count(),1);
-    await click(compare);
-    assert.equal(await distance.textContent(),"1.1 km from your location");
-    await click("Hospitals and clinics");
     await page.getByText("All results (2)").waitFor();
     await input.fill("Nadiad");
     await page.getByRole("option").click();
