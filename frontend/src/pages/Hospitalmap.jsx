@@ -21,7 +21,7 @@ function popupContent(h) {
   box.appendChild(name);
 
   const line = document.createElement("span");
-  line.textContent = [h.type, h.distanceKm != null ? `${h.distanceKm} km away` : null].filter(Boolean).join(" · ");
+  line.textContent = [h.type, h.distanceLabel].filter(Boolean).join(" · ");
   box.appendChild(line);
 
   return box;
@@ -32,7 +32,7 @@ function popupContent(h) {
  * results: hospitals with latitude and longitude. center: where the search is from.
  * focus: { id, n } opens that hospital's pin (n changes on every click so the same pin can be re-focused).
  */
-function HospitalMap({ results, center, focus }) {
+function HospitalMap({ results, center, device, focus }) {
   const holder = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
@@ -73,9 +73,18 @@ function HospitalMap({ results, center, focus }) {
         fillColor: "#eaa48e",
         fillOpacity: 1,
       })
-        .bindTooltip("Your search")
+        .bindTooltip("Search point")
         .addTo(layer);
       points.push([center.lat, center.lng]);
+    }
+
+    if (device) {
+      L.marker(device, {
+        icon: L.divIcon({ className: "doc-device-marker", iconSize: [22, 22] }),
+        title: "Your location",
+        zIndexOffset: 2000,
+      }).bindTooltip("Your location").addTo(layer);
+      points.push([device.lat, device.lng]);
     }
 
     results.forEach((h) => {
@@ -89,7 +98,7 @@ function HospitalMap({ results, center, focus }) {
 
     if (points.length > 1) map.fitBounds(points, { padding: [32, 32], maxZoom: 15 });
     else if (points.length === 1) map.setView(points[0], 13);
-  }, [results, center]);
+  }, [results, center, device]);
 
   // Open one pin when its card's "Show on map" button is clicked.
   useEffect(() => {
@@ -101,7 +110,13 @@ function HospitalMap({ results, center, focus }) {
     marker.openPopup();
   }, [focus]);
 
-  return <div id="doc-map" ref={holder} className="doc-map" role="region" aria-label="Map of nearby hospitals" />;
+  return <>
+    <div id="doc-map" ref={holder} className="doc-map" role="region" aria-label="Map of nearby places" />
+    {device && <button type="button" className="doc-btn doc-recenter"
+      onClick={() => mapRef.current?.setView(device, 15)}>
+      <span className="doc-dot device" /> Centre on me
+    </button>}
+  </>;
 }
 
 export default HospitalMap;

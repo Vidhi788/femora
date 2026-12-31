@@ -6,7 +6,7 @@ export default function MenopauseYoga({ onNavigate }) {
       category="MENOPAUSE"
       theme="aqua"
       title="Cool and still"
-      subtitle="Cooling poses and breath for hot flashes and restless nights. Tap a card to flip it."
+      subtitle="Cooling poses and breath for hot flashes and restless nights."
       onNavigate={onNavigate}
     />
   );

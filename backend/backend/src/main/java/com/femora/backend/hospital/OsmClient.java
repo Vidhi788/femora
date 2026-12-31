@@ -102,7 +102,7 @@ public class OsmClient {
 
         try {
             waitForTurn();
-            String url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + enc(text.trim())
+            String url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&q=" + enc(text.trim())
                     + (country.isEmpty() ? "" : "&countrycodes=" + enc(country));
 
             List<Map<String, Object>> rows = http.get().uri(URI.create(url)).retrieve()
@@ -111,7 +111,7 @@ public class OsmClient {
             if (rows == null || rows.isEmpty()) {
                 return Optional.empty();
             }
-            Map<String, Object> row = rows.get(0);
+            Map<String, Object> row = choosePlace(rows, text);
             Place place = new Place(Double.parseDouble(String.valueOf(row.get("lat"))),
                     Double.parseDouble(String.valueOf(row.get("lon"))), String.valueOf(row.get("display_name")));
             geoCache.put(key, new Timed<>(place, System.currentTimeMillis()));
@@ -122,35 +122,52 @@ public class OsmClient {
         }
     }
 
+    static Map<String, Object> choosePlace(List<Map<String, Object>> rows, String query) {
+        String name = query.split(",", 2)[0].trim();
+        return rows.stream().filter(row -> name.equalsIgnoreCase(String.valueOf(row.get("name"))))
+                .filter(row -> List.of("city", "town").contains(String.valueOf(row.getOrDefault("addresstype", row.get("type")))))
+                .findFirst().orElse(rows.get(0));
+    }
+
     /** Hospitals, plus clinics or doctors tagged gynaecology or obstetrics, within radiusMeters. */
     public List<Facility> nearby(double lat, double lng, int radiusMeters) {
-        String key = String.format(Locale.ROOT, "%.3f,%.3f,%d", lat, lng, radiusMeters);
+        return nearby(lat, lng, radiusMeters, false);
+    }
+
+    public List<Facility> nearby(double lat, double lng, int radiusMeters, boolean pharmacies) {
+        String key = String.format(Locale.ROOT, "%.3f,%.3f,%d,%b", lat, lng, radiusMeters, pharmacies);
         Timed<List<Facility>> hit = facilityCache.get(key);
         if (hit != null && System.currentTimeMillis() - hit.at() < FACILITY_TTL_MS) {
             return hit.value();
         }
 
         // 1) Geoapify first: fast, free plan, no card. Skipped if no key is set.
-        if (places.enabled()) {
+        List<Facility> primary = List.of();
+        if (!pharmacies && places.enabled()) {
             try {
                 List<Facility> found = WomenHealthFilter.apply(places.nearby(lat, lng, radiusMeters));
-                if (!found.isEmpty()) {
+                primary = found;
+                if (found.stream().filter(f -> WomenHealthFilter.matches(f.name(), f.specialties())).count() >= 3) {
                     log.info("Geoapify returned {} places", found.size());
                     facilityCache.put(key, new Timed<>(found, System.currentTimeMillis()));
                     return found;
                 }
             } catch (RestClientException e) {
-                log.warn("Geoapify failed, trying OpenStreetMap: {}", shorten(e.getMessage()));
+                log.warn("Geoapify failed, trying OpenStreetMap");
             }
         }
 
         // 2) OpenStreetMap Overpass as the backup (free public servers, often busy).
-        String query = String.format(Locale.ROOT,
-                "[out:json][timeout:15];("
-                        + "nwr[\"amenity\"=\"hospital\"](around:%d,%.5f,%.5f);"
-                        + "nwr[\"amenity\"~\"^(clinic|doctors)$\"][\"healthcare:speciality\"~\"gyn|obstetric\",i](around:%d,%.5f,%.5f);"
-                        + ");out center tags 150;",
-                radiusMeters, lat, lng, radiusMeters, lat, lng);
+        String around = String.format(Locale.ROOT, "(around:%d,%.5f,%.5f);", radiusMeters, lat, lng);
+        String specialty = "[~\"^(name|name:en|healthcare:speciality|speciality|healthcare)$\"~\"" + WomenHealthFilter.TERMS + "\",i]";
+        String query = pharmacies
+                ? "[out:json][timeout:15];(nwr[amenity=pharmacy]" + around
+                    + "nwr[healthcare=pharmacy]" + around + ");out center tags;"
+                : "[out:json][timeout:15];("
+                + "nwr[amenity~\"^(hospital|clinic|doctors)$\"]" + specialty + around
+                + "nwr[healthcare~\"^(hospital|clinic|doctor|midwife|birthing_centre)$\"]" + specialty + around
+                + ");out center tags 100;"
+                + "(nwr[amenity=hospital]" + around + "nwr[healthcare=hospital]" + around + ");out center tags 200;";
         String body = "data=" + enc(query);
 
         RestClientException lastError = null;
@@ -164,7 +181,7 @@ public class OsmClient {
                         .body(new ParameterizedTypeReference<Map<String, Object>>() {
                         });
 
-                List<Facility> found = new ArrayList<>();
+                List<Facility> found = new ArrayList<>(primary);
                 Object elements = json == null ? null : json.get("elements");
                 if (elements instanceof List<?> list) {
                     for (Object o : list) {
@@ -175,12 +192,15 @@ public class OsmClient {
                     }
                 }
                 log.info("Overpass {} returned {} places", server, found.size());
-                List<Facility> shown = WomenHealthFilter.apply(found);
+                List<Facility> shown = pharmacies
+                        ? found.stream().filter(f -> "Pharmacy".equals(f.type())).toList()
+                        : WomenHealthFilter.apply(found);
                 facilityCache.put(key, new Timed<>(shown, System.currentTimeMillis()));
                 return shown;
 
             } catch (RestClientException e) {
                 lastError = e;
+                if (!primary.isEmpty()) return primary;
                 log.warn("Overpass {} failed: {}", server, shorten(e.getMessage()));
             }
         }
@@ -192,7 +212,9 @@ public class OsmClient {
 
     private Facility toFacility(Map<?, ?> el) {
         if (!(el.get("tags") instanceof Map<?, ?> tags)) return null;
-        String name = text(tags, "name");
+        String name = firstNonNull(text(tags, "name:en"), text(tags, "name"));
+        boolean pharmacy = "pharmacy".equals(text(tags, "amenity")) || "pharmacy".equals(text(tags, "healthcare"));
+        if (name == null && pharmacy) name = "Unnamed pharmacy";
         if (name == null) return null;
 
         Number lat = el.get("lat") instanceof Number n ? n : null;
@@ -203,14 +225,16 @@ public class OsmClient {
         }
         if (lat == null || lon == null) return null;
 
-        String amenity = text(tags, "amenity");
-        String type = "clinic".equals(amenity) ? "Clinic" : "doctors".equals(amenity) ? "Doctor" : "Hospital";
+        String amenity = firstNonNull(text(tags, "amenity"), text(tags, "healthcare"));
+        String type = pharmacy ? "Pharmacy" : "hospital".equals(amenity) ? "Hospital" : "doctors".equals(amenity) || "doctor".equals(amenity) ? "Doctor" : "Clinic";
 
         String street = joinNonNull(" ", text(tags, "addr:housenumber"), text(tags, "addr:street"));
         String address = street.isEmpty() ? orElse(text(tags, "addr:full"), "") : street;
         String area = firstNonNull(text(tags, "addr:suburb"), text(tags, "addr:neighbourhood"), text(tags, "addr:district"));
 
-        String speciality = text(tags, "healthcare:speciality");
+        String speciality = firstNonNull(text(tags, "healthcare:speciality"), text(tags, "speciality"));
+        if (speciality == null && WomenHealthFilter.matches("", text(tags, "healthcare")))
+            speciality = text(tags, "healthcare");
         if (speciality != null) {
             speciality = speciality.replace(";", ", ").replace("_", " ");
         }
@@ -267,7 +291,7 @@ public class OsmClient {
     private static String shorten(String s) {
         if (s == null) return "";
         String oneLine = s.replace("\n", " ").replace("<EOL>", " ");
-        return oneLine.length() > 160 ? oneLine.substring(0, 160) + "…" : oneLine;
+        return oneLine.length() > 160 ? oneLine.substring(0, 160) + "â€¦" : oneLine;
     }
 
     private static String enc(String s) {

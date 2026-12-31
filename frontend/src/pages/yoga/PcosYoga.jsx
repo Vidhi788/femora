@@ -6,7 +6,7 @@ export default function PcosYoga({ onNavigate }) {
       category="PCOS"
       theme="green"
       title="Find your balance"
-      subtitle="Poses that build core strength and open the hips. Filter by energy point, then flip a card."
+      subtitle="Poses that build core strength and open the hips."
       onNavigate={onNavigate}
     />
   );

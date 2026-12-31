@@ -6,7 +6,7 @@ export default function PeriodPainYoga({ onNavigate }) {
       category="PERIOD_PAIN"
       theme="rose"
       title="Soften"
-      subtitle="Slow, supported poses for cramps and a tired lower back. Tap a card to flip it."
+      subtitle="Slow, supported poses for cramps and a tired lower back."
       onNavigate={onNavigate}
     />
   );

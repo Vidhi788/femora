@@ -7,6 +7,54 @@ import {
   splitSteps,
 } from "../hooks/useYogaPoses.js";
 
+import rose from "../assets/poses-0.png";
+import twist from "../assets/supine-twist.png";
+import green from "../assets/poses-1.png";
+import aqua from "../assets/poses-2.png";
+
+// Each studio sheet has three rows of three images. Match by name, never database order.
+const photos = {
+  "Child's Pose": [rose, 0],
+  "Reclined Butterfly": [rose, 1],
+  "Supine Twist": [twist, 0],
+  "Cat-Cow": [rose, 7, 3],
+  "Supported Fish": [rose, 4],
+  "Easy Pose with Eye Palming": [rose, 5],
+  "Corpse Pose": [rose, 6],
+  "Garland Pose": [green, 0],
+  "Bound Angle": [green, 1],
+  "Boat Pose": [green, 2],
+  "Cobra Pose": [green, 3],
+  "Bridge Pose": [green, 4],
+  "Alternate Nostril Breathing": [green, 5],
+  "Seated Meditation": [green, 6],
+  "Mountain Pose": [aqua, 0],
+  "Happy Baby": [aqua, 1],
+  "Seated Forward Fold": [aqua, 2],
+  "Cow Face Arms": [aqua, 8],
+  "Cooling Breath": [aqua, 4],
+  "Bee Breath": [aqua, 5],
+  "Legs Up the Wall": [aqua, 6],
+};
+
+function PosePhoto({ name }) {
+  if (!photos[name]) return null;
+  const [sheet, ...tiles] = photos[name];
+  return (
+    <span className="pose-photos">
+      {tiles.map((tile, index) => (
+        <span key={tile} className="pose-photo" role="img"
+          aria-label={tiles.length === 1 ? name : index ? "Cat pose" : "Cow pose"}
+          style={{
+            backgroundImage: `url(${sheet})`,
+            backgroundSize: sheet === twist ? "cover" : undefined,
+            backgroundPosition: `${(tile % 3) * 50}% ${Math.floor(tile / 3) * 50}%`,
+          }} />
+      ))}
+    </span>
+  );
+}
+
 export default function YogaCategory({
   category,
   theme,
@@ -18,6 +66,7 @@ export default function YogaCategory({
 
   const [chakra, setChakra] = useState("");
   const [flippedId, setFlippedId] = useState(null);
+
 
   // Filter tabs
   const tabs = [
@@ -58,91 +107,41 @@ export default function YogaCategory({
 
   const shown = filterByChakra(poses, chakra);
 
-  const cards = [];
-
-  for (let i = 0; i < shown.length; i++) {
-    const p = shown[i];
-
-    const isFlipped = flippedId === p.id;
+  const cards = shown.map(p => {
     const c = chakraOf(p.chakra);
-
-    const list = splitSteps(p.steps);
-    const steps = [];
-
-    for (let j = 0; j < list.length; j++) {
-      steps.push(
-        <li key={j}>
-          {list[j]}
-        </li>
-      );
-    }
-
-    cards.push(
-      <button
-        key={p.id}
-        type="button"
-        className={isFlipped ? "yc-card flip" : "yc-card"}
-        aria-label={p.name}
-        onClick={function () {
-          setFlippedId(isFlipped ? null : p.id);
-        }}
-      >
-        {/* FRONT */}
-        <span className="yc-face yc-front">
-
-          <span className="yc-tag">
-            <span
-              className="yc-dot"
-              style={{
-                background: c ? c.color : "#fff",
-              }}
-            ></span>
-
-            {c ? c.name : ""}
-            {c ? ", " : ""}
-            {p.durationMinutes} min
+    const flipped = flippedId === p.id;
+    return (
+      <article className={flipped ? "pose-card flipped" : "pose-card"} key={p.id}>
+        <div className="pose-front" aria-hidden={flipped}>
+          <PosePhoto name={p.name} />
+          <span className="pose-copy">
+            <span className="pose-meta">
+              {c && <><span className="yc-dot" style={{ background: c.color }} />{c.name} &middot; </>}
+              {p.durationMinutes} min
+            </span>
+            <strong className="yoga-serif">{p.name}</strong>
+            <em>{p.sanskritName}</em>
+            <span>{p.benefit}</span>
+            <span className="pose-toggle">View steps</span>
           </span>
-
-          <strong className="yoga-serif">
-            {p.name}
-          </strong>
-
-          <em>
-            {p.sanskritName}
-          </em>
-
-          <span>
-            {p.benefit}
-          </span>
-
-          <small className="yc-hint">
-            Tap to see the steps
-          </small>
-
-        </span>
-
-        {/* BACK */}
-        <span className="yc-face yc-back">
-
-          <ol>
-            {steps}
-          </ol>
-
-          <span>
-            <b>Breath:</b> {p.breathing}
-          </span>
-
-          <small>
-            {p.caution}
-          </small>
-
-        </span>
-      </button>
+        </div>
+        <div className="pose-guide" id={`steps-${p.id}`} aria-hidden={!flipped}>
+          <strong className="yoga-serif">{p.name}</strong>
+          <ol>{splitSteps(p.steps).map((step, i) => <li key={i}>{step}</li>)}</ol>
+          <p><b>Breathing</b> &middot; {p.breathing}</p>
+          <p className="pose-caution">{p.caution}</p>
+          <span className="pose-toggle">Back to pose</span>
+        </div>
+        <button type="button" className="pose-flip" aria-expanded={flipped}
+          aria-controls={`steps-${p.id}`}
+          aria-label={`${flipped ? "Back to pose" : "View steps"} for ${p.name}`}
+          onClick={() => setFlippedId(flipped ? null : p.id)} />
+      </article>
     );
-  }
+  });
 
   return (
-    <div className={"yoga-page theme-" + theme}>
+    <div className={"yoga-page pose-page theme-" + theme}>
 
       <ChakraStage />
 
@@ -192,14 +191,13 @@ export default function YogaCategory({
         ) : null}
 
         {/* CARDS */}
-        <div className="yc-grid">
+        <div className="pose-grid">
           {cards}
         </div>
 
         {/* NOTE */}
         <p className="yoga-note">
-          General wellness guidance, not a medical diagnosis.
-          Stop if anything hurts and talk to your doctor.
+          Move at your own pace. Stop if anything hurts, and never force a pose.
         </p>
 
       </div>

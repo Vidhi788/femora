@@ -23,6 +23,10 @@ public class HospitalController {
     public record HospitalView(String id, String name, String type, String address, String area, String city,
                                String state, String phone, String website, String specialties,
                                Double distanceKm, Double latitude, Double longitude, String source) {
+        @com.fasterxml.jackson.annotation.JsonProperty("womenHealthMatch")
+        public boolean womenHealthMatch() {
+            return !"Pharmacy".equals(type) && WomenHealthFilter.matches(name, specialties);
+        }
     }
 
     public record SearchResponse(List<HospitalView> results, String place, String notice,
@@ -42,12 +46,13 @@ public class HospitalController {
     /**
      * GET /api/hospitals?q=Koregaon Park Pune        any place: geocoded, then hospitals around it
      * GET /api/hospitals?lat=18.53&lng=73.89         the user's own position
-     * Results are your saved hospitals plus live OpenStreetMap hospitals, nearest first, at most 30.
+     * Results are your saved hospitals plus live OpenStreetMap hospitals, specialty matches first, at most 30.
      */
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required = false) String q,
                                   @RequestParam(required = false) Double lat,
-                                  @RequestParam(required = false) Double lng) {
+                                  @RequestParam(required = false) Double lng,
+                                  @RequestParam(defaultValue = "false") boolean pharmacies) {
 
         if ((lat == null) != (lng == null)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please send both lat and lng."));
@@ -56,7 +61,7 @@ public class HospitalController {
         if (lat == null && !hasQuery) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please type a place or use your location."));
         }
-        if (lat != null && (lat < -90 || lat > 90 || lng < -180 || lng > 180)) {
+        if (lat != null && (!Double.isFinite(lat) || !Double.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)) {
             return ResponseEntity.badRequest().body(Map.of("message", "That location is not valid."));
         }
 
@@ -75,13 +80,14 @@ public class HospitalController {
                     placeLabel = shortName(place.get().name());
                 }
             } catch (OsmClient.OsmUnavailableException e) {
+                if (pharmacies) return ResponseEntity.status(503).body(Map.of("message", "Place search is busy. Try again or use your location."));
                 notice = "The place search is busy right now, so only saved hospitals are shown.";
             }
         }
 
         // 2. No coordinates (not found or lookup busy): fall back to text search in the saved list
         if (cLat == null) {
-            List<HospitalView> saved = savedByText(q);
+            List<HospitalView> saved = pharmacies ? List.of() : savedByText(q);
             if (saved.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("message",
                         notice != null ? notice + " Please try again in a moment."
@@ -92,33 +98,34 @@ public class HospitalController {
 
         // 3. Saved hospitals around the point
         List<HospitalView> out = new ArrayList<>();
-        for (Hospital h : repo.findAll()) {
+        if (!pharmacies) for (Hospital h : repo.findAll()) {
             if (h.getLatitude() == null || h.getLongitude() == null) continue;
             double d = km(cLat, cLng, h.getLatitude(), h.getLongitude());
             if (d <= SAVED_RADIUS_KM) out.add(savedView(h, d));
         }
 
-        // 4. Live OpenStreetMap hospitals: 10 km first, then 30 km if the area is thin
-        try {
-            int radiusKm = 10;
-            List<OsmClient.Facility> found = osm.nearby(cLat, cLng, radiusKm * 1000);
-            if (found.size() < 3) {
-                radiusKm = 30;
-                found = osm.nearby(cLat, cLng, radiusKm * 1000);
+        // Keep the nearby results even if the wider search fails or is capped.
+        for (int radius : new int[]{10, 30}) {
+            try {
+                for (var f : osm.nearby(cLat, cLng, radius * 1000, pharmacies)) {
+                    double d = km(cLat, cLng, f.lat(), f.lng());
+                    if (d <= radius && !isDuplicate(out, f)) out.add(osmView(f, d));
+                }
+            } catch (OsmClient.OsmUnavailableException e) {
+                if (pharmacies && out.isEmpty()) return ResponseEntity.status(503).body(Map.of(
+                        "message", "Pharmacy search is temporarily unavailable. Please try again."));
+                notice = radius == 10 ? "Live search is unavailable. Showing saved facilities only."
+                        : "Wider search is unavailable. Showing the results already found.";
+                break;
             }
-            for (OsmClient.Facility f : found) {
-                double d = km(cLat, cLng, f.lat(), f.lng());
-                if (d > radiusKm || isDuplicate(out, f)) continue;
-                out.add(osmView(f, d));
-            }
-        } catch (OsmClient.OsmUnavailableException e) {
-            notice = "Live hospital data is busy right now, so only saved hospitals are shown. Please try again in a moment.";
+            if ((pharmacies ? out.size() : out.stream().filter(HospitalView::womenHealthMatch).count()) >= 3) break;
         }
 
-        out.sort(Comparator.comparing(HospitalView::distanceKm));
-        List<HospitalView> top = out.stream().limit(30).collect(Collectors.toList());
+        out.sort(Comparator.comparing(HospitalView::womenHealthMatch).reversed()
+                .thenComparing(HospitalView::distanceKm));
+        List<HospitalView> top = out.stream().limit(30).toList();
         if (top.isEmpty() && notice == null) {
-            notice = "No hospitals found within 30 km. Try a bigger nearby city.";
+            notice = pharmacies ? "No pharmacies listed within 30 km." : "No hospitals found within 30 km. Try a bigger nearby city.";
         }
         return ResponseEntity.ok(new SearchResponse(top, placeLabel, notice, cLat, cLng));
     }
@@ -142,13 +149,13 @@ public class HospitalController {
     /** The same hospital can be in both your table and OpenStreetMap. Keep your saved one. */
     private static boolean isDuplicate(List<HospitalView> existing, OsmClient.Facility f) {
         String key = normalise(f.name());
-        return existing.stream().anyMatch(v -> "saved".equals(v.source())
+        return existing.stream().anyMatch(v -> !key.isEmpty()
                 && normalise(v.name()).equals(key)
-                && km(v.latitude(), v.longitude(), f.lat(), f.lng()) < 1.0);
+                && km(v.latitude(), v.longitude(), f.lat(), f.lng()) < ("saved".equals(v.source()) ? 1.0 : 0.1));
     }
 
     private static String normalise(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
     }
 
     private static HospitalView savedView(Hospital h, Double distance) {
@@ -158,7 +165,7 @@ public class HospitalController {
     }
 
     private static HospitalView osmView(OsmClient.Facility f, double distance) {
-        return new HospitalView("osm-" + f.lat() + "," + f.lng(), f.name(), f.type(), f.address(), f.area(),
+        return new HospitalView("osm-" + f.lat() + "," + f.lng() + "-" + f.name(), f.name(), f.type(), f.address(), f.area(),
                 f.city(), f.state(), f.phone(), f.website(), f.specialties(), round(distance),
                 f.lat(), f.lng(), "osm");
     }
