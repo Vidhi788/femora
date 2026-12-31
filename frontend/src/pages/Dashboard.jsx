@@ -355,6 +355,8 @@ function daysAgoLabel(iso) {
 
 function Dashboard({
   user,
+  activeNav,
+  setActiveNav,
   onLogout,
   onToast,
   onProfileMissing,
@@ -369,7 +371,6 @@ function Dashboard({
   onOpenHelp,
 }) {
   const canModerate = ["ADMIN", "MODERATOR"].includes(user?.role);
-  const [activeNav, setActiveNav] = useState("Overview");
 
   // Mobile/tablet drawer state (the sidebar is always visible on desktop).
   const [menuOpen, setMenuOpen] = useState(false);
@@ -999,10 +1000,10 @@ function Dashboard({
 
   function selectNav(label) {
     if (label === "Community Management" && !canModerate) return;
-    setActiveNav(label);
     setMenuOpen(false);
 
     if (label === "Cycle tracker" || label === "Wellness insights" || label === "Community" || label === "Community Management") {
+      setActiveNav(label);
       window.scrollTo({ top: 0 });
       return;
     }
@@ -1032,6 +1033,7 @@ function Dashboard({
     }
 
     if (label === "Overview") {
+      setActiveNav(label);
       window.scrollTo({
         top: 0,
         behavior: "smooth",
@@ -1040,6 +1042,7 @@ function Dashboard({
     }
 
     if (SECTION_IDS[label]) {
+      setActiveNav(label);
       window.setTimeout(() => {
         const target = document.getElementById(SECTION_IDS[label]);
         if (!target) return;

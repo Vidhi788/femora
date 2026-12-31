@@ -46,12 +46,57 @@ function readStoredUser() {
   }
 }
 
+function savedScreen() {
+  const route = window.history.state?.femora;
+  return route && route.page !== "register" ? route : { page: "dashboard", nav: "Overview" };
+}
+
 function App() {
   const [user, setUser] = useState(readStoredUser);
 
-  const [page, setPage] = useState(() =>
-    readStoredUser()?.userId ? "checking" : "login"
-  );
+  const [{ page, nav }, renderPage] = useState(() => ({
+    page: user?.userId ? "checking" : "login",
+    nav: "Overview",
+  }));
+
+  // Keep one inner screen above Overview, even for checker → doctor or yoga details.
+  // Only screen names belong in history, never form data or session credentials.
+  const setPage = useCallback((next, section = "Overview") => {
+    const route = { page: next, nav: section };
+    const current = window.history.state?.femora;
+    if (next === "login" && current?.page === "register") {
+      window.history.back();
+      return;
+    } else if (next === "login") {
+      window.history.replaceState(null, "");
+    } else if (next === "dashboard" && section === "Overview") {
+      if (current && current.page !== "register") {
+        window.history.back();
+        return;
+      }
+      window.history.replaceState(null, "");
+    } else if (current) {
+      window.history.replaceState({ femora: route }, "");
+    } else {
+      window.history.pushState({ femora: route }, "");
+    }
+    renderPage(route);
+  }, []);
+
+  const openSection = useCallback((section) => setPage("dashboard", section), [setPage]);
+
+  useEffect(() => {
+    function restore() {
+      const route = window.history.state?.femora;
+      if (!user?.userId) {
+        renderPage({ page: route?.page === "register" ? "register" : "login", nav: "Overview" });
+      } else if (page !== "checking") {
+        renderPage(savedScreen());
+      }
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [user, page]);
 
   const [toast, setToast] = useState(null);
 
@@ -82,22 +127,16 @@ function App() {
     )
       .then(() => {
         if (cancelled) return;
-
-        // Let the dashboard handle a missing profile.
-        setPage("dashboard");
+        renderPage(savedScreen());
       })
       .catch(() => {
-        // Keep the user in the dashboard if the backend
-        // is unavailable so existing dashboard retry logic works.
-        if (!cancelled) {
-          setPage("dashboard");
-        }
+        if (!cancelled) setPage("dashboard");
       });
 
     return () => {
       cancelled = true;
     };
-  }, [page, user]);
+  }, [page, user, setPage]);
 
   // Apply application theme.
   useEffect(() => {
@@ -153,7 +192,7 @@ function App() {
         onExpired
       );
     };
-  }, [showToast]);
+  }, [showToast, setPage]);
 
   // Save authenticated user and open dashboard.
   function handleAuthenticated(nextUser, message) {
@@ -197,36 +236,36 @@ function App() {
   // If a page detects a missing profile, return to dashboard.
   const handleProfileMissing = useCallback(() => {
     setPage("dashboard");
-  }, []);
+  }, [setPage]);
 
   // Navigation functions.
-  const openYoga = useCallback(() => setPage("yoga"), []);
-  const openPcos = useCallback(() => setPage("pcos"), []);
+  const openYoga = useCallback(() => setPage("yoga"), [setPage]);
+  const openPcos = useCallback(() => setPage("pcos"), [setPage]);
   const openPregnancy = useCallback(
     () => setPage("pregnancy"),
-    []
+    [setPage]
   );
   const openGeneral = useCallback(
     () => setPage("general"),
-    []
+    [setPage]
   );
   const openBackPain = useCallback(
     () => setPage("backpain"),
-    []
+    [setPage]
   );
   const openProducts = useCallback(
     () => setPage("products"),
-    []
+    [setPage]
   );
   const openDoctors = useCallback(
     () => setPage("doctors"),
-    []
+    [setPage]
   );
   const openSettings = useCallback(
     () => setPage("settings"),
-    []
+    [setPage]
   );
-  const openHelp = useCallback(() => setPage("help"), []);
+  const openHelp = useCallback(() => setPage("help"), [setPage]);
 
   return (
     <>
@@ -332,6 +371,8 @@ function App() {
       ) : page === "dashboard" && user ? (
         <Dashboard
           key="dashboard"
+          activeNav={nav}
+          setActiveNav={openSection}
           user={user}
           onLogout={handleLogout}
           onToast={showToast}
